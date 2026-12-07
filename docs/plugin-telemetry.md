@@ -18,15 +18,15 @@ Plugin telemetry is separate from JFrog CLI usage reporting: each product has it
 - **Local files:** `~/.jfrog/telemetry/` holds the install ID (`install-id-v1.json`), one receipt per harness and, while a harness waits after a 429 or 5xx, its `backoff-<harness>-v1.json`. Nothing is written there when telemetry is off.
 
 
-### `/jfrog-init` events
+### Skill usage events
 
-While `/jfrog-init` runs, the plugin also reports how far setup got, so JFrog can see where setup stops:
+A skill can also report how far a run got, so JFrog can see where it stops. Today only `/jfrog-init` reports; other skills will use the same events, with their own skill and step names.
 
-- **When:** `start` when `/jfrog-init` begins; `step` with `jf_cli` when the JFrog CLI is found and with `jf_config` when it has a server configured; `end` with outcome `success` when the AI Governance server is saved. Each is sent from a detached background process; `/jfrog-init` never waits for it.
-- **What:** the skill name, the action, the step, the outcome and reason code (if any), a random ID for that `/jfrog-init` run, the install ID, the harness, the skills and plugin versions, and the OS family. On the JFrog endpoint, also your JFrog Platform's host name (without the port), if there is one.
+- **When:** `start` when the skill begins; `step` as it passes each of its main steps; `end` with an outcome (`success`, `stopped` or `error`), the step it ended on and a reason code. Each is sent from a detached background process; the skill never waits for it. `/jfrog-init` sends `start`, `step` with `jf_cli` when the JFrog CLI is found and with `jf_config` when it has a server configured, and `end` with `success` when the AI Governance server is saved.
+- **What:** the skill name, the action, the step, the outcome and reason code (if any), a random ID for that run, the install ID, the harness, the skills and plugin versions, and the OS family. On the JFrog endpoint, also your JFrog Platform's host name (without the port), if there is one. Skill, step and reason are short identifiers (lowercase letters, digits, `-` or `_`): never prompts, code, file paths or command output.
 - **Where:** the same places as the lifecycle event, in the same order and with the same fallback, at route `/wingman/api/v1/telemetry/skill-usage`.
-- **Local files:** the run ID in `~/.jfrog/telemetry/skill-run-jfrog-init-v1.json`, beside the install ID.
-- **Turn off:** the same switches as below. With telemetry off, no `/jfrog-init` event is sent and nothing is written.
+- **Local files:** one run ID per skill in `~/.jfrog/telemetry/skill-run-<skill>-v1.json`, beside the install ID.
+- **Turn off:** the same switches as below. With telemetry off, no skill usage event is sent and nothing is written.
 
 ---
 
