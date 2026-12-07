@@ -17,6 +17,17 @@ Plugin telemetry is separate from JFrog CLI usage reporting: each product has it
 - **Through a proxy:** the send without credentials honors `HTTPS_PROXY` and `NO_PROXY`: an `http://` proxy, with or without a user and password in its URL (no SOCKS, PAC, NTLM or Kerberos). Only `https` URLs are proxied: an `http://` JFrog Platform URL is sent directly (`HTTP_PROXY` isn't read). `localhost` and loopback addresses are never proxied, and `NO_PROXY` takes host names, IP addresses and CIDR ranges; if your JFrog Platform is reachable only without the proxy, add it to `NO_PROXY`. If the proxy can't be reached, refuses the connection, asks for other credentials (407), doesn't connect within 1.5 s, or its TLS certificate isn't trusted, the event is sent directly instead. To send through a proxy that inspects TLS traffic, add its CA certificate to `NODE_EXTRA_CA_CERTS`. The authenticated send goes through the JFrog CLI, which uses its own proxy settings.
 - **Local files:** `~/.jfrog/telemetry/` holds the install ID (`install-id-v1.json`), one receipt per harness and, while a harness waits after a 429 or 5xx, its `backoff-<harness>-v1.json`. Nothing is written there when telemetry is off.
 
+
+### `/jfrog-init` events
+
+While `/jfrog-init` runs, the plugin also reports how far setup got, so JFrog can see where setup stops:
+
+- **When:** `start` when `/jfrog-init` begins; `step` with `jf_cli` when the JFrog CLI is found and with `jf_config` when it has a server configured; `end` with outcome `success` when the AI Governance server is saved. Each is sent from a detached background process; `/jfrog-init` never waits for it.
+- **What:** the skill name, the action, the step, the outcome and reason code (if any), a random ID for that `/jfrog-init` run, the install ID, the harness, the skills and plugin versions, and the OS family. On the JFrog endpoint, also your JFrog Platform's host name (without the port), if there is one.
+- **Where:** the same places as the lifecycle event, in the same order and with the same fallback, at route `/wingman/api/v1/telemetry/skill-usage`.
+- **Local files:** the run ID in `~/.jfrog/telemetry/skill-run-jfrog-init-v1.json`, beside the install ID.
+- **Turn off:** the same switches as below. With telemetry off, no `/jfrog-init` event is sent and nothing is written.
+
 ---
 
 ## Point events at your JFrog Platform
