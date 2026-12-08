@@ -33,9 +33,20 @@ const IMAGE_SIGNATURES = {
   ".webp": (h) => h.subarray(0, 4).toString("latin1") === "RIFF" && h.subarray(8, 12).toString("latin1") === "WEBP",
 };
 
-const LAUNCHERS = [/\bnpx\b/, /\bbunx\b/, /\bpnpm\s+dlx\b/, /\byarn\s+dlx\b/, /\buvx\b/, /\bpipx\s+run\b/, /\buv\s+run\b/];
-// The flag must come before the first non-option argument: after a script path it is the script's own argument.
-const INLINE_PROGRAM = /\b(node|python3?|bash|sh)(?:\s+-\S+)*?\s+(-c|-e|--eval)(?=\s|$)/;
+// A launcher counts only where a command starts (the line start, or after `;`, `&`, `|` or `(`),
+// so a path such as scripts/npx-shim.mjs is not one.
+const COMMAND_START = String.raw`(?:^|[;&|(])\s*`;
+const LAUNCHERS = ["npx", "bunx", String.raw`pnpm\s+dlx`, String.raw`yarn\s+dlx`, "uvx", String.raw`pipx\s+run`, String.raw`uv\s+run`].map(
+  (launcher) => new RegExp(`${COMMAND_START}${launcher}(?=\\s|$)`),
+);
+// Each interpreter's inline-program flags. A shell or Python short-flag cluster that holds `c`
+// (`bash -ec`, `sh -xc`, `python -Bc`) runs its argument too; node also takes `-p`/`--print` and
+// the `--eval=` form. The flag must come before the first non-option argument: after a script
+// path it is the script's own argument.
+const INLINE_PROGRAMS = [
+  /\bnode(?:\s+-\S+)*?\s+(?:-e|-p|--eval|--print)(?=[\s=]|$)/,
+  /\b(?:python3?|bash|sh)(?:\s+-\S+)*?\s+-[A-Za-z]*c[A-Za-z]*(?=\s|$)/,
+];
 const ALLOWED_VARIABLE = "CLAUDE_PLUGIN_ROOT";
 
 /**
@@ -102,6 +113,8 @@ function checkNames(entries, add) {
   const seen = new Map();
   /** @type {Set<string>} */
   const reportedFolders = new Set();
+  /** @type {Set<string>} */
+  const reportedCollisions = new Set();
   for (const { path: rel } of entries) {
     const segments = rel.split("/");
     const osSegment = segments.find((s) => OS_FILES.has(s.toLowerCase()));
@@ -118,10 +131,19 @@ function checkNames(entries, add) {
       }
     }
 
-    const key = rel.toLowerCase();
-    const other = seen.get(key);
-    if (other !== undefined && other !== rel) add("case-collision", `${rel} and ${other} differ only by case`);
-    else seen.set(key, rel);
+    // Every folder on the path as well as the file: Docs/a.md and docs/b.md collide on a
+    // case-insensitive file system.
+    for (let i = 1; i <= segments.length; i += 1) {
+      const prefix = segments.slice(0, i).join("/");
+      const key = prefix.toLowerCase();
+      const other = seen.get(key);
+      if (other === undefined) {
+        seen.set(key, prefix);
+      } else if (other !== prefix && !reportedCollisions.has(`${other}\0${prefix}`)) {
+        reportedCollisions.add(`${other}\0${prefix}`);
+        add("case-collision", `${prefix} and ${other} differ only by case`);
+      }
+    }
 
     const base = segments[segments.length - 1];
     if (PACKAGE_MANAGER_CONFIGS.has(base)) {
@@ -166,7 +188,11 @@ function checkFile(root, rel, add) {
   }
 
   if (path.basename(rel) === ".gitattributes") {
-    const content = readFileSync(full, "utf8");
+    // Comment lines start with `#` and set nothing.
+    const content = readFileSync(full, "utf8")
+      .split(/\r?\n/)
+      .filter((line) => !line.trimStart().startsWith("#"))
+      .join("\n");
     const banned = content.match(/(?:^|\s)(-?export-ignore|-?export-subst|-?filter(?:=\S*)?)(?=\s|$)/m);
     if (banned) add("gitattributes", `${rel} sets "${banned[1]}"; the directory refuses archive and content-rewriting attributes`);
   }
@@ -265,8 +291,11 @@ function hookCommandProblems(command) {
   const variables = [...command.matchAll(/\$\{?([A-Za-z_][A-Za-z0-9_]*)/g)].map((m) => m[1]);
   const others = [...new Set(variables.filter((v) => v !== ALLOWED_VARIABLE))];
   if (others.length > 0) problems.push(`variables other than ${ALLOWED_VARIABLE} (${others.join(", ")})`);
-  if (command.replace(/"[^"]*"|'[^']*'/g, "").includes("*")) problems.push("wildcard");
-  if (INLINE_PROGRAM.test(command)) problems.push("inline program");
+  // Unquoted glob characters: `*`, `?` (but not the `$?` status variable) and a `[...]` class
+  // (but not the `[ … ]` test command, which has spaces inside).
+  const unquoted = command.replace(/"[^"]*"|'[^']*'/g, "");
+  if (/\*|(?<!\$)\?|\[[^\]\s]+\]/.test(unquoted)) problems.push("wildcard");
+  if (INLINE_PROGRAMS.some((re) => re.test(command))) problems.push("inline program");
   if (LAUNCHERS.some((re) => re.test(command))) problems.push("package launcher");
   return problems;
 }

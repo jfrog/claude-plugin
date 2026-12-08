@@ -133,6 +133,16 @@ test("paths that differ only by case are an error", () => {
   assertOneError(errors, /case-collision/);
 });
 
+test("folders that differ only by case are an error", () => {
+  const errors = checkDirectoryRules(fixture({ "Docs/a.md": "x", "docs/b.md": "x" }), [
+    { path: "README.md", mode: "100644" },
+    { path: "Docs/a.md", mode: "100644" },
+    { path: "docs/b.md", mode: "100644" },
+    { path: "docs/c.md", mode: "100644" },
+  ]);
+  assertOneError(errors, /case-collision.*docs and Docs/);
+});
+
 test("a folder name with other characters is an error", () => {
   assertOneError(check({ "my docs/a.md": "x" }), /folder-name.*my docs/);
 });
@@ -145,6 +155,10 @@ for (const attr of ["*.zip export-ignore", "VERSION export-subst", "*.bin filter
 
 test(".gitattributes with only text settings is fine", () => {
   assert.deepEqual(check({ ".gitattributes": "* text=auto eol=lf\n" }), []);
+});
+
+test(".gitattributes comment lines are ignored", () => {
+  assert.deepEqual(check({ ".gitattributes": "# no filter here, no export-ignore\n  # -diff\n* text=auto\n" }), []);
 });
 
 for (const bundle of ["server.mcpb", "server.dxt"]) {
@@ -219,6 +233,17 @@ for (const [label, command] of [
   ["an inline node program", 'node -e "console.log(1)"'],
   ["an inline python program", 'python3 -c "print(1)"'],
   ["an inline shell program", 'bash -c "echo hi"'],
+  ["a combined shell flag", 'bash -ec "echo hi"'],
+  ["a combined sh flag", 'sh -xc "echo hi"'],
+  ["a combined python flag", 'python3 -Bc "print(1)"'],
+  ["node -p", 'node -p "1 + 1"'],
+  ["node --print", 'node --print "1 + 1"'],
+  ["node --eval=", 'node --eval="console.log(1)"'],
+  ["a ? wildcard", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/"a?.mjs'],
+  ["a [...] wildcard", 'node "${CLAUDE_PLUGIN_ROOT}/scripts/"[ab].mjs'],
+  ["npx after &&", 'node "${CLAUDE_PLUGIN_ROOT}/a.mjs" && npx tool@1.0.0'],
+  ["npx after ;", 'true; npx tool@1.0.0'],
+  ["npx after |", 'echo x | npx tool@1.0.0'],
   ["npx", "npx --yes @jfrog/agent-guard@1.27.0 --version"],
   ["uvx", "uvx tool==1.0.0"],
   ["pnpm dlx", "pnpm dlx tool@1.0.0"],
@@ -234,6 +259,12 @@ for (const [label, command] of [
 for (const command of [
   'node "${CLAUDE_PLUGIN_ROOT}/a.mjs" -e',
   'bash "${CLAUDE_PLUGIN_ROOT}/a.sh" -c fast',
+  'node "${CLAUDE_PLUGIN_ROOT}/scripts/npx-shim.mjs"',
+  'node "${CLAUDE_PLUGIN_ROOT}/scripts/run-uvx.mjs" --via npx',
+  'bash -e "${CLAUDE_PLUGIN_ROOT}/a.sh"',
+  'node "${CLAUDE_PLUGIN_ROOT}/a.mjs" "glob?[ab]*"',
+  'node "${CLAUDE_PLUGIN_ROOT}/a.mjs" || echo $?',
+  '[ -f "${CLAUDE_PLUGIN_ROOT}/a.mjs" ] && node "${CLAUDE_PLUGIN_ROOT}/a.mjs"',
 ]) {
   test(`a script argument that looks like an inline flag is fine: ${command}`, () => {
     assert.deepEqual(checkHookCommand(command), []);
