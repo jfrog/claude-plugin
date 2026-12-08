@@ -205,6 +205,18 @@ JFrog Platform URL was found, and a reason code. When the event goes to the JFro
 below, it also carries your JFrog Platform's host name (without the port), if there is one.
 It does not send prompts, code, file paths, usernames, emails or tokens.
 
+**Skill usage events.** A skill can also report how far a run got, so JFrog can see where
+it stops: `start` when the skill begins, `step` events as it passes its main steps, and
+`end` with an outcome (`success`, `stopped` or `error`). Today only `/jfrog-init` reports
+(steps `jf_cli` and `jf_config`, and `end` when the AI Governance server is saved); other
+skills will use the same events. Each event carries the skill name, the action, the step,
+outcome and reason code (if any), a random ID for that run, the install ID, the harness,
+the skills and plugin versions, the OS family and, on the JFrog endpoint below, your JFrog
+Platform's host name. They never carry prompts, code, file paths or command output. They
+go to the same places as the lifecycle event (route `/wingman/api/v1/telemetry/skill-usage`),
+and the same switches turn them off. Each skill's run ID is kept in
+`~/.jfrog/telemetry/skill-run-<skill>-v1.json`.
+
 **Where it goes.** Your JFrog Platform first (`JFROG_URL`, `JF_URL`, the JFrog CLI default
 server, or `telemetry.jpdUrl` in `~/.jfrog/agents-conf.json`). If none is found, or your
 JFrog Platform can't be reached or turns the event away, it goes to a JFrog endpoint in the
