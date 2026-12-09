@@ -145,7 +145,7 @@ The hook soft-fails (never breaks the session): missing project key, Agent Guard
 | `JF_REWRITE_MCP_JSON_LOCK_PATH` | Override rewrite concurrency lock file path |
 | `CLAUDE_CONFIG_DIR` | Claude config root (default `~/.claude`) |
 
-Hooks run a pinned `@jfrog/agent-guard` through `npx` from `https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or `JFROG_AGENT_GUARD_REPO`): `1.23.0` for the MCP rewrite, `1.26.0` for everything else. Both versions are set in `modules/core/rewrite-mcp-json.mjs`.
+Hooks run a pinned `@jfrog/agent-guard` through `npx` from `https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or `JFROG_AGENT_GUARD_REPO`). The pinned versions are set in `modules/core/rewrite-mcp-json.mjs`.
 
 ---
 
