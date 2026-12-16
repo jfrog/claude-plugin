@@ -145,12 +145,23 @@ At session start a background hook puts the pinned `@jfrog/agent-guard` in the `
 
 ## Skill Governance (Preview)
 
-**When it runs.** When Claude uses a skill: the Skill tool, a slash command, or a Read of a
-`SKILL.md`. Other Reads are ignored. The plugin's own skills and Claude Code's built-in
-skills are allowed without a check.
+**When it runs.** On every Skill tool use, every slash command and every Read. Each time,
+the hook starts the local, pinned `@jfrog/agent-guard` and passes it Claude Code's hook input
+on stdin: the tool name and its input (for a Read, the file path), the session ID, the working
+folder and the transcript path. This stays on your machine. Agent Guard checks only skills
+(the Skill tool, a slash command, or a Read of a `SKILL.md`); it ignores every other Read and
+sends nothing for it. The plugin's own skills and Claude Code's built-in skills are allowed
+without a check.
 
-**Who controls it.** It runs only when `/jfrog-init` saved an AI Governance server. Without
-one, nothing is checked or sent. Policies are set by your JFrog Platform administrator.
+**Who controls it.** Policies are set by your JFrog Platform administrator. Skills are
+checked only when `/jfrog-init` saved an AI Governance server in `~/.jfrog/setup.json`
+(`$JFROG_CLI_HOME_DIR/setup.json` when set). Without one, Agent Guard still starts on each
+event, allows it, and sends nothing to JFrog.
+
+**Turn it off.** Remove the AI Governance server from `setup.json`: every skill is then
+allowed and nothing is sent. The MCP management skills use the same server and ask for one
+again. To stop the hook itself, disable the plugin
+(`claude plugin disable jfrog@claude-plugins-official`); this stops all of the plugin's hooks.
 
 **What it sends.** To your organization's own JFrog Platform, with the JFrog CLI server's
 access token. If your platform does not serve the AI Catalog API itself, the same requests go
@@ -182,27 +193,64 @@ administrator has enabled it for your account. The plugin checks this
 turning the scan on or off takes effect within the hour. There is no per-user setting
 in the plugin: like other endpoint security controls, it is managed by the organization.
 
+**Turn it off.** Your administrator turns the scan off for your account in the JFrog
+Platform; the plugin stops scanning within the hour. On one workstation, disabling the
+plugin (`claude plugin disable jfrog@claude-plugins-official`) stops it, together with all
+of the plugin's other hooks.
+
 **When it runs.** At most once an hour per Claude Code session: the plugin offers a scan
 on every session start and every prompt, and Agent Guard skips it if the session was
 scanned (successfully or not) within the last hour or is being scanned right now. It runs
 in the background, and only if you are logged in to the JFrog CLI with an access token
 over HTTPS.
 
+**Launch settings passed to the scanner.** So that each asset is scored under the settings
+the session really runs with, the plugin passes Agent Guard how Claude Code was started, on
+stdin. They are never logged (only their key names are), and the report does not carry them
+as they are. They hold:
+
+- From the hook: the working folder, the permission mode and the agent type.
+- From Claude Code's command line: `--permission-mode`, `--dangerously-skip-permissions`,
+  `--allow-dangerously-skip-permissions`, `-p`/`--print`, `--settings` (a file path, or
+  the inline JSON text), `--setting-sources`, `--add-dir`, `--plugin-dir`, `--plugin-url`,
+  `--agent`, `--agents`, `--mcp-config` (file paths, or the inline JSON text),
+  `--strict-mcp-config`, `--allowed-tools`, `--disallowed-tools`, `--tools`, `--bare`,
+  `--safe-mode`, `--restricted`, `--disable-slash-commands`, `--permission-prompt-tool`,
+  `--permission-prompts`, `--init`, `--init-only` and `--maintenance`. Other flags and
+  arguments are left out.
+- From the environment: `CLAUDE_CONFIG_DIR`; where Claude Code runs (terminal, VS Code,
+  desktop app or Agent SDK); the model provider (Bedrock, Vertex AI or Foundry); and the
+  values of `CLAUDE_CODE_USE_POWERSHELL_TOOL`, `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`,
+  `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `CLAUDE_CODE_DISABLE_WEB_FETCH`,
+  `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`; on Windows, whether
+  Git Bash is set.
+- From `~/.claude.json` and the system: whether the folder is trusted, the Claude Code
+  version and the OS.
+
+Agent Guard uses them on your machine: the `--add-dir` and `--plugin-dir` folders are
+scanned too, and the settings change each asset's risk score and its explanation in the
+report.
+
 **What it sends.** One report per scan to your organization's own JFrog Platform
 (`<your-platform>/aisec/api/v1/local-shadow/reports`). No scan data is sent to JFrog or
 any third party. The report contains:
 
-- A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`
+- A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`,
+  and the workstation's host name
 - The Claude Code session ID, scan time and duration, plugin and scanner versions
 - For each skill: a content fingerprint, name and description
 - For each plugin: name, version, marketplace, source URL and git commit
 - For each MCP server: its URL (remote) or package name, version and registry (local)
-- The file path where each asset was found
+- The file path where each asset was found, and whether it is in the session's project
+- A risk score for each asset and location, with the reason under the session's settings
+- For each finding of the scanner's rules: the rule's name and description, its risk, the
+  file and line it fired on, and the matched lines, with secret values hidden by the scanner
 
-**What it scans.** `~/.claude`, `~/.claude.json`, and the `.claude/` folder and
-`.mcp.json` of each project listed in `~/.claude.json`. It reads these config files and
-sends only the fields listed above; it does not send source code, prompts, conversations
-or credentials.
+**What it scans.** `~/.claude`, `~/.claude.json`, the `.claude/` folder and `.mcp.json` of
+each project listed in `~/.claude.json`, and the session's `--add-dir` and `--plugin-dir`
+folders. It sends only the fields listed above. It does not send prompts, conversations or
+credentials; a finding carries only the lines of a skill, plugin or MCP config that its
+rule matched.
 
 **Logs.** `~/.jfrog/shadow/local-shadow-hook.log` (whether the scan started and why not)
 and `~/.jfrog/shadow/local-shadow.log` (scan results). `~/.jfrog/shadow/sessions.json`
@@ -219,9 +267,17 @@ Local Shadow AI scan above and from JFrog CLI usage reporting; each has its own 
 **When it runs.** From a hidden background process that never delays the session and prints
 nothing. At session start, at most one install event per session: `install` the first time,
 `update` after the plugin or hooks version changes, otherwise `active` at most once a day.
-Some JFrog skills may also report a small usage event while they run, sometimes by having
-the agent run one short command, and so may Agent Package Resolution while you set it up
-or repair it; the event is sent the same way, in the background.
+Two JFrog skills also report small usage events while they run, sent the same way, in the
+background:
+
+- `/jfrog-init`: `start` when the walk begins (the agent runs one short command for it),
+  a `step` when the JFrog CLI check (`jf_cli`) and the JFrog CLI configuration check
+  (`jf_config`) pass, and `end` with `success` when it saves the AI Governance server.
+- Agent Package Resolution (`jfrog-setup-package-managers`), while you set it up or
+  repair it.
+
+The skills tell the agent never to set the switches below; turning the reports off is your
+choice.
 
 **What it sends.** An install event: the event type, a random install ID (one per OS user),
 the harness, the plugin and hooks versions (on `update`, also the previous ones), the OS
@@ -352,6 +408,12 @@ See [`VENDOR.md`](VENDOR.md) for the full picture.
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup, coding conventions, and the pull-request process.
+
+## Privacy
+
+JFrog's privacy notice: <https://jfrog.com/privacy-notice/>. What each part of the plugin
+sends, where, and how to turn it off: [Skill Governance](#skill-governance-preview),
+[Local Shadow AI scan](#local-shadow-ai-scan) and [Plugin telemetry](#plugin-telemetry).
 
 ## Security
 
