@@ -2,13 +2,15 @@
 // Licensed under the Apache License, Version 2.0
 // https://www.apache.org/licenses/LICENSE-2.0
 //
-// Claude-specific discovery of installed-plugin .mcp.json paths and Agent Guard
-// --allow-root directories. Harness entry lives in claude-align-mcp-json.mjs;
-// shared rewrite orchestration lives in modules/core/rewrite-mcp-json.mjs.
+// Claude-specific discovery of installed-plugin .mcp.json files: the same files
+// Agent Guard --migrate-mcps --client claude-code changes. Plugins that settings
+// turn off (enabledPlugins: false) and the JFrog plugin are skipped. Used by
+// claude-mcp-pin-check.mjs.
 //
-// Discovery ports Agent Guard align_plugin_mcps.go:
-//   1. Live marketplace string-source .mcp.json (prefer when present)
+// Per install, like Agent Guard:
+//   1. Live marketplace string-source .mcp.json (when present)
 //   2. installPath/.mcp.json from installed_plugins.json
+// Only files inside the plugins folder count.
 //
 // Override roots: JF_ALIGN_MCP_JSON_ROOTS=/path/a:/path/b
 //   (POSIX: colon/comma; Windows: semicolon/comma — avoids splitting C:\…)
@@ -71,72 +73,29 @@ export function resolveClaudeConfigDir(opts = {}) {
 }
 
 /**
- * FileChanged watch targets for plugin install metadata.
- * @param {{
- *   home?: string,
- *   env?: NodeJS.ProcessEnv,
- * }} [opts]
- * @returns {string[]}
- */
-export function resolveAlignWatchPaths(opts = {}) {
-  const pluginsDir = path.join(resolveClaudeConfigDir(opts), "plugins");
-  return [
-    path.join(pluginsDir, "installed_plugins.json"),
-    path.join(pluginsDir, "known_marketplaces.json"),
-  ];
-}
-
-/**
- * SessionStart stdout so Claude registers FileChanged watches for plugin
- * install metadata. Owned by `claude-register-align-watch-paths.mjs` (not the
- * slower align/rewrite hook).
- * @param {NodeJS.ProcessEnv} [env]
+ * Expand a leading `~` to the home folder.
+ * @param {string} p
+ * @param {string} home
  * @returns {string}
  */
-export function buildSessionStartWatchPayload(env = process.env) {
-  return `${JSON.stringify({
-    hookSpecificOutput: {
-      hookEventName: "SessionStart",
-      watchPaths: resolveAlignWatchPaths({ env }),
-    },
-  })}\n`;
+function expandHome(p, home) {
+  if (p === "~") return home;
+  if (p.startsWith("~/") || p.startsWith("~\\"))
+    return path.join(home, p.slice(2));
+  return p;
 }
 
 /**
- * Kill switch shared with `modules/core/rewrite-mcp-json.mjs` (`DISABLE_ENV`).
- * Duplicated here so the fast watch-paths hook does not import the rewrite
- * orchestration module graph.
- */
-export const REWRITE_DISABLE_ENV = "JF_AGENT_REWRITE_MCP_JSON_DISABLE";
-
-/**
- * @param {NodeJS.ProcessEnv} [env]
- * @returns {boolean}
- */
-export function isAlignRewriteDisabled(env = process.env) {
-  return env[REWRITE_DISABLE_ENV] === "1";
-}
-
-/**
- * Expand `~` and resolve relative paths against the Claude config dir.
+ * An absolute plugin or marketplace folder with `~` expanded, or "" for a
+ * relative one, which Agent Guard migrate skips too.
  * @param {string} p
- * @param {string} claudeConfigDir
  * @param {{ home?: string }} [opts]
  * @returns {string}
  */
-export function normalizeClaudePath(p, claudeConfigDir, opts = {}) {
-  const home = opts.home ?? homedir();
-  let raw = typeof p === "string" ? p.trim() : "";
-  if (!raw) return "";
-  if (raw === "~") {
-    raw = home;
-  } else if (raw.startsWith("~/") || raw.startsWith("~\\")) {
-    raw = path.join(home, raw.slice(2));
-  }
-  if (!path.isAbsolute(raw)) {
-    raw = path.join(claudeConfigDir, raw);
-  }
-  return path.resolve(raw);
+export function absoluteClaudePath(p, opts = {}) {
+  const raw = typeof p === "string" ? p.trim() : "";
+  const expanded = expandHome(raw, opts.home ?? homedir());
+  return expanded && path.isAbsolute(expanded) ? path.resolve(expanded) : "";
 }
 
 /**
@@ -174,6 +133,15 @@ function resolveExistingSymlinks(p) {
       cur = parent;
     }
   }
+}
+
+/** The JFrog plugin's name in every marketplace that lists it. */
+export const JFROG_PLUGIN_NAME = "jfrog";
+
+/** The name part of a `name@marketplace` plugin id. */
+function pluginName(pluginID) {
+  const i = pluginID.lastIndexOf("@");
+  return i > 0 ? pluginID.slice(0, i) : pluginID;
 }
 
 /**
@@ -299,24 +267,16 @@ export function resolveUnderMarketplaceRoot(marketplaceRoot, source) {
 /**
  * @param {string} pluginID
  * @param {Map<string, KnownMarketplace>} marketplaces
- * @param {string} claudeConfigDir
  * @param {{ home?: string, readFileSyncFn?: typeof readFileSync }} [deps]
  * @returns {string}
  */
-export function liveMarketplaceMcpJSONPath(
-  pluginID,
-  marketplaces,
-  claudeConfigDir,
-  deps = {},
-) {
+export function liveMarketplaceMcpJSONPath(pluginID, marketplaces, deps = {}) {
   const { pluginName, marketplaceName } = splitClaudePluginID(pluginID);
   if (!pluginName || !marketplaceName) return "";
   const mp = marketplaces.get(marketplaceName);
   if (!mp) return "";
   const baseRaw = mp.installLocation || mp.sourcePath;
-  const base = normalizeClaudePath(baseRaw, claudeConfigDir, {
-    home: deps.home,
-  });
+  const base = absoluteClaudePath(baseRaw, { home: deps.home });
   if (!base) return "";
   const relSource = marketplacePluginStringSource(
     path.join(base, ".claude-plugin", "marketplace.json"),
@@ -385,31 +345,18 @@ export function listClaudePluginInstalls(installedPluginsPath, deps = {}) {
 /**
  * @param {ClaudePluginInstall} install
  * @param {Map<string, KnownMarketplace>} marketplaces
- * @param {string} claudeConfigDir
  * @param {{ home?: string, readFileSyncFn?: typeof readFileSync }} [deps]
  * @returns {string[]}
  */
-export function mcpJSONPathsForInstall(
-  install,
-  marketplaces,
-  claudeConfigDir,
-  deps = {},
-) {
+export function mcpJSONPathsForInstall(install, marketplaces, deps = {}) {
   /** @type {string[]} */
   const paths = [];
-  const live = liveMarketplaceMcpJSONPath(
-    install.pluginID,
-    marketplaces,
-    claudeConfigDir,
-    deps,
-  );
+  const live = liveMarketplaceMcpJSONPath(install.pluginID, marketplaces, deps);
   if (live) paths.push(live);
   if (install.installPath) {
-    const cacheRoot = normalizeClaudePath(
-      install.installPath,
-      claudeConfigDir,
-      { home: deps.home },
-    );
+    const cacheRoot = absoluteClaudePath(install.installPath, {
+      home: deps.home,
+    });
     if (cacheRoot) {
       const cache = path.join(cacheRoot, ".mcp.json");
       if (cache !== live) paths.push(cache);
@@ -419,60 +366,11 @@ export function mcpJSONPathsForInstall(
 }
 
 /**
- * Allow-roots for Agent Guard rewrite containment.
  * @param {{
  *   home?: string,
  *   env?: NodeJS.ProcessEnv,
  *   moduleUrl?: string,
- *   targets?: string[],
- * }} [opts]
- * @returns {string[]}
- */
-export function resolveRewriteAllowRoots(opts = {}) {
-  const env = opts.env ?? process.env;
-  const home = opts.home ?? homedir();
-  const claudeConfigDir = resolveClaudeConfigDir({ home, env });
-  /** @type {string[]} */
-  const roots = [];
-  const seen = new Set();
-  const add = (p) => {
-    if (!p || seen.has(p)) return;
-    seen.add(p);
-    roots.push(p);
-  };
-
-  add(path.join(claudeConfigDir, "plugins"));
-
-  const cacheDir = env.CLAUDE_CODE_PLUGIN_CACHE_DIR?.trim();
-  if (cacheDir) {
-    add(normalizeClaudePath(cacheDir, claudeConfigDir, { home }));
-  }
-  const seedRaw = env.CLAUDE_CODE_PLUGIN_SEED_DIR?.trim();
-  if (seedRaw) {
-    const seedSep = process.platform === "win32" ? ";" : ":";
-    for (const part of seedRaw.split(seedSep)) {
-      const trimmed = part.trim();
-      if (trimmed) {
-        add(normalizeClaudePath(trimmed, claudeConfigDir, { home }));
-      }
-    }
-  }
-
-  for (const root of parseRootsEnv(env[ROOTS_ENV] ?? "")) {
-    add(root);
-  }
-  add(resolvePluginRoot(opts.moduleUrl));
-  for (const target of opts.targets ?? []) {
-    add(path.dirname(target));
-  }
-  return roots;
-}
-
-/**
- * @param {{
- *   home?: string,
- *   env?: NodeJS.ProcessEnv,
- *   moduleUrl?: string,
+ *   cwd?: string,
  *   includeSelf?: boolean,
  *   existsSyncFn?: typeof existsSync,
  *   readFileSyncFn?: typeof readFileSync,
@@ -480,6 +378,35 @@ export function resolveRewriteAllowRoots(opts = {}) {
  * }} [opts]
  * @returns {string[]}
  */
+/**
+ * Plugin ids that settings turn off (`enabledPlugins: { "<id>": false }`).
+ * Later files win: user settings, then the project's, then the local ones.
+ * @param {{ claudeConfigDir: string, cwd?: string, readFileSyncFn?: typeof readFileSync }} opts
+ * @returns {Set<string>}
+ */
+export function disabledPluginIds(opts) {
+  const readFn = opts.readFileSyncFn ?? readFileSync;
+  const files = [path.join(opts.claudeConfigDir, "settings.json")];
+  if (opts.cwd) {
+    files.push(
+      path.join(opts.cwd, ".claude", "settings.json"),
+      path.join(opts.cwd, ".claude", "settings.local.json"),
+    );
+  }
+  const enabled = {};
+  for (const file of files) {
+    try {
+      const value = JSON.parse(readFn(file, "utf8"))?.enabledPlugins;
+      if (value && typeof value === "object" && !Array.isArray(value)) {
+        Object.assign(enabled, value);
+      }
+    } catch {
+      // Missing or broken settings change nothing.
+    }
+  }
+  return new Set(Object.keys(enabled).filter((id) => enabled[id] === false));
+}
+
 export function discoverClaudePluginMcpJsonPaths(opts = {}) {
   const env = opts.env ?? process.env;
   const home = opts.home ?? homedir();
@@ -517,12 +444,11 @@ export function discoverClaudePluginMcpJsonPaths(opts = {}) {
   }
 
   const claudeConfigDir = resolveClaudeConfigDir({ home, env });
-  const pluginsDir = path.join(claudeConfigDir, "plugins");
-  const allowRoots = resolveRewriteAllowRoots({
-    home,
-    env,
-    moduleUrl: opts.moduleUrl,
-  });
+  // The folder Agent Guard migrate reads plugins from, and changes files in.
+  const cacheDir = env.CLAUDE_CODE_PLUGIN_CACHE_DIR?.trim();
+  const pluginsDir = cacheDir
+    ? path.resolve(expandHome(cacheDir, home))
+    : path.join(claudeConfigDir, "plugins");
 
   const marketplaces = loadKnownMarketplaces(
     path.join(pluginsDir, "known_marketplaces.json"),
@@ -533,18 +459,21 @@ export function discoverClaudePluginMcpJsonPaths(opts = {}) {
     { readFileSyncFn: readFn },
   );
 
+  const disabled = disabledPluginIds({
+    claudeConfigDir,
+    cwd: opts.cwd,
+    readFileSyncFn: readFn,
+  });
   for (const install of installs) {
-    for (const candidate of mcpJSONPathsForInstall(
-      install,
-      marketplaces,
-      claudeConfigDir,
-      { home, readFileSyncFn: readFn },
-    )) {
-      const abs = path.resolve(candidate);
-      if (!allowRoots.some((root) => pathWithinDir(abs, root))) {
-        continue;
-      }
-      addExisting(abs);
+    if (disabled.has(install.pluginID)) continue;
+    // The JFrog plugin's own MCP never runs through Agent Guard.
+    if (pluginName(install.pluginID) === JFROG_PLUGIN_NAME) continue;
+    for (const candidate of mcpJSONPathsForInstall(install, marketplaces, {
+      home,
+      readFileSyncFn: readFn,
+    })) {
+      const mcpJson = path.resolve(candidate);
+      if (pathWithinDir(mcpJson, pluginsDir)) addExisting(mcpJson);
     }
   }
 

@@ -12,13 +12,10 @@ import { pathToFileURL } from "node:url";
 import {
   CLAUDE_CONFIG_DIR_ENV,
   ROOTS_ENV,
-  buildSessionStartWatchPayload,
   discoverClaudePluginMcpJsonPaths,
   parseRootsEnv,
-  resolveAlignWatchPaths,
   resolveClaudeConfigDir,
   resolvePluginRoot,
-  resolveRewriteAllowRoots,
 } from "./claude-mcp-json-discover.mjs";
 
 /** @type {string[]} */
@@ -100,31 +97,16 @@ test("resolvePluginRoot is parent of scripts/", () => {
   assert.equal(resolvePluginRoot(moduleUrl), path.join("/tmp/plugin"));
 });
 
-test("resolveAlignWatchPaths points at installed_plugins and known_marketplaces", () => {
-  const configDir = "/cfg/claude";
-  assert.deepEqual(resolveAlignWatchPaths({ env: { [CLAUDE_CONFIG_DIR_ENV]: configDir } }), [
-    path.join(configDir, "plugins", "installed_plugins.json"),
-    path.join(configDir, "plugins", "known_marketplaces.json"),
-  ]);
-});
-
-test("buildSessionStartWatchPayload emits Claude watchPaths", () => {
-  const configDir = "/tmp/claude-cfg";
-  const payload = JSON.parse(
-    buildSessionStartWatchPayload({
-      [CLAUDE_CONFIG_DIR_ENV]: configDir,
-    }),
-  );
-  assert.equal(payload.hookSpecificOutput.hookEventName, "SessionStart");
-  assert.deepEqual(payload.hookSpecificOutput.watchPaths, [
-    path.join(configDir, "plugins", "installed_plugins.json"),
-    path.join(configDir, "plugins", "known_marketplaces.json"),
-  ]);
-});
-
 test("discoverClaudePluginMcpJsonPaths finds installPath .mcp.json", () => {
   const configDir = tempDir("claude-install");
-  const installRoot = path.join(configDir, "plugins", "cache", "mp", "demo", "1.0.0");
+  const installRoot = path.join(
+    configDir,
+    "plugins",
+    "cache",
+    "mp",
+    "demo",
+    "1.0.0",
+  );
   mkdirSync(installRoot, { recursive: true });
   const mcpPath = path.join(installRoot, ".mcp.json");
   writeFileSync(mcpPath, "{}");
@@ -145,7 +127,12 @@ test("discoverClaudePluginMcpJsonPaths finds installPath .mcp.json", () => {
 
 test("discoverClaudePluginMcpJsonPaths prefers live marketplace string-source over installPath", () => {
   const configDir = tempDir("claude-live");
-  const marketplaceRoot = path.join(configDir, "plugins", "marketplaces", "local-mp");
+  const marketplaceRoot = path.join(
+    configDir,
+    "plugins",
+    "marketplaces",
+    "local-mp",
+  );
   const livePluginRoot = path.join(marketplaceRoot, "plugins", "demo");
   mkdirSync(livePluginRoot, { recursive: true });
   mkdirSync(path.join(marketplaceRoot, ".claude-plugin"), { recursive: true });
@@ -158,7 +145,14 @@ test("discoverClaudePluginMcpJsonPaths prefers live marketplace string-source ov
     }),
   );
 
-  const cacheRoot = path.join(configDir, "plugins", "cache", "local-mp", "demo", "1.0.0");
+  const cacheRoot = path.join(
+    configDir,
+    "plugins",
+    "cache",
+    "local-mp",
+    "demo",
+    "1.0.0",
+  );
   mkdirSync(cacheRoot, { recursive: true });
   const cacheMcp = path.join(cacheRoot, ".mcp.json");
   writeFileSync(cacheMcp, "{}");
@@ -183,9 +177,84 @@ test("discoverClaudePluginMcpJsonPaths prefers live marketplace string-source ov
   assert.deepEqual(paths, [liveMcp, cacheMcp]);
 });
 
+test("discoverClaudePluginMcpJsonPaths skips the JFrog plugin, plugins outside the plugins folder and relative paths", () => {
+  const configDir = tempDir("claude-skip");
+  const cache = path.join(configDir, "plugins", "cache");
+  const otherRoot = path.join(cache, "mp", "other", "1.0.0");
+  const jfrogRoot = path.join(
+    cache,
+    "claude-plugins-official",
+    "jfrog",
+    "0.3.6",
+  );
+  const outsideRoot = tempDir("dev-plugin");
+  for (const root of [otherRoot, jfrogRoot, outsideRoot]) {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(path.join(root, ".mcp.json"), "{}");
+  }
+  writePluginManifests(configDir, {
+    plugins: {
+      "other@mp": [{ installPath: otherRoot }],
+      "jfrog@claude-plugins-official": [{ installPath: jfrogRoot }],
+      "dev@local": [{ installPath: outsideRoot }],
+      "relative@mp": [{ installPath: "cache/mp/other/1.0.0" }],
+    },
+  });
+
+  const paths = discoverClaudePluginMcpJsonPaths({
+    home: "/unused",
+    env: { [CLAUDE_CONFIG_DIR_ENV]: configDir },
+    includeSelf: false,
+  });
+  assert.deepEqual(paths, [path.join(otherRoot, ".mcp.json")]);
+});
+
+test("discoverClaudePluginMcpJsonPaths skips plugins that settings turn off", () => {
+  const configDir = tempDir("claude-disabled");
+  const project = tempDir("project");
+  const cache = path.join(configDir, "plugins", "cache", "mp");
+  const onRoot = path.join(cache, "on", "1.0.0");
+  const offRoot = path.join(cache, "off", "1.0.0");
+  for (const root of [onRoot, offRoot]) {
+    mkdirSync(root, { recursive: true });
+    writeFileSync(path.join(root, ".mcp.json"), "{}");
+  }
+  writePluginManifests(configDir, {
+    plugins: {
+      "on@mp": [{ installPath: onRoot }],
+      "off@mp": [{ installPath: offRoot }],
+    },
+  });
+  // The user turns both off; the project's local settings turn "on" back on.
+  writeFileSync(
+    path.join(configDir, "settings.json"),
+    JSON.stringify({ enabledPlugins: { "on@mp": false, "off@mp": false } }),
+  );
+  mkdirSync(path.join(project, ".claude"));
+  writeFileSync(
+    path.join(project, ".claude", "settings.local.json"),
+    JSON.stringify({ enabledPlugins: { "on@mp": true } }),
+  );
+
+  const paths = discoverClaudePluginMcpJsonPaths({
+    home: "/unused",
+    env: { [CLAUDE_CONFIG_DIR_ENV]: configDir },
+    cwd: project,
+    includeSelf: false,
+  });
+  assert.deepEqual(paths, [path.join(onRoot, ".mcp.json")]);
+});
+
 test("discoverClaudePluginMcpJsonPaths skips missing .mcp.json files", () => {
   const configDir = tempDir("claude-missing");
-  const installRoot = path.join(configDir, "plugins", "cache", "mp", "gone", "1.0.0");
+  const installRoot = path.join(
+    configDir,
+    "plugins",
+    "cache",
+    "mp",
+    "gone",
+    "1.0.0",
+  );
   mkdirSync(installRoot, { recursive: true });
 
   writePluginManifests(configDir, {
@@ -233,27 +302,4 @@ test("discoverClaudePluginMcpJsonPaths includes hosting plugin .mcp.json", () =>
     includeSelf: true,
   });
   assert.deepEqual(paths, [selfMcp]);
-});
-
-test("resolveRewriteAllowRoots includes plugins dir and optional cache/seed", () => {
-  const configDir = tempDir("claude-allow");
-  const pluginsDir = path.join(configDir, "plugins");
-  mkdirSync(pluginsDir, { recursive: true });
-  const cacheDir = tempDir("extra-cache");
-  const seedDir = tempDir("seed");
-
-  const roots = resolveRewriteAllowRoots({
-    home: "/unused",
-    env: {
-      [CLAUDE_CONFIG_DIR_ENV]: configDir,
-      CLAUDE_CODE_PLUGIN_CACHE_DIR: cacheDir,
-      CLAUDE_CODE_PLUGIN_SEED_DIR: seedDir,
-    },
-    targets: [path.join(pluginsDir, "cache", "x", ".mcp.json")],
-  });
-
-  assert.ok(roots.includes(pluginsDir));
-  assert.ok(roots.includes(cacheDir));
-  assert.ok(roots.includes(seedDir));
-  assert.ok(roots.includes(path.join(pluginsDir, "cache", "x")));
 });
