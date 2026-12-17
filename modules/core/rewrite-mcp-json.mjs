@@ -16,7 +16,7 @@
 // Kill switch: JF_AGENT_REWRITE_MCP_JSON_DISABLE=1 → soft no-op (exit 0).
 // Force refresh: JF_AGENT_REWRITE_MCP_JSON_FORCE=1 → ignore skip marker.
 // Strict: JF_AGENT_REWRITE_MCP_JSON_STRICT=1 → failed_* outcomes exit 1.
-// Local binary: JFROG_AGENT_GUARD_BIN=/path/to/agent-guard (skips npx).
+// Local binary, for the MCP rewrite only: JFROG_AGENT_GUARD_BIN=/path/to/agent-guard.
 // Version: MCP_AGENT_GUARD_VERSION (agent-guard-version.mjs).
 
 import { spawn } from "node:child_process";
@@ -47,13 +47,14 @@ export const FORCE_ENV = "JF_AGENT_REWRITE_MCP_JSON_FORCE";
 export const STRICT_ENV = "JF_AGENT_REWRITE_MCP_JSON_STRICT";
 export const AGENT_GUARD_BIN_ENV = "JFROG_AGENT_GUARD_BIN";
 /**
- * Default npm registry for `npx @jfrog/agent-guard` during mcp.json rewrite.
+ * Default npm registry for `npx @jfrog/agent-guard@<MCP_AGENT_GUARD_VERSION>` during mcp.json rewrite.
  *
  * Exception to the usual "no runtime hard-dep on releases.jfrog.io" bundling
  * rule: package-resolution hooks are fully vendored, but Agent Guard's MCP
- * rewrite intentionally fetches `@jfrog/agent-guard` at session start via
- * npx from the public `coding-agents-npm` channel (override with
- * JFROG_AGENT_GUARD_REPO / JFROG_AGENT_GUARD_BIN). See .cursor/rules/bundling.mdc.
+ * rewrite intentionally fetches `@jfrog/agent-guard@<MCP_AGENT_GUARD_VERSION>`
+ * at session start via npx from the public `coding-agents-npm` channel
+ * (override the registry with JFROG_AGENT_GUARD_REPO). See
+ * .cursor/rules/bundling.mdc.
  */
 export const DEFAULT_AGENT_GUARD_NPM_REGISTRY =
   "https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/";
