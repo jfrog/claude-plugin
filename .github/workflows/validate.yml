@@ -47,8 +47,8 @@ jobs:
       - name: Run plugin directory check unit tests
         run: node --test scripts/plugin-directory-checks.test.mjs
 
-      - name: Run MCP rewrite hook unit tests
-        run: node --test scripts/claude-mcp-json-discover.test.mjs scripts/claude-align-mcp-json.test.mjs
+      - name: Run MCP check hook unit tests
+        run: node --test scripts/claude-mcp-json-discover.test.mjs scripts/claude-mcp-pin-check.test.mjs
 
       - name: Validate the skill-enforcement hook
         run: node scripts/validate-enforce-hook.mjs

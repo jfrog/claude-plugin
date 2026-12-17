@@ -12,7 +12,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 | **Skill** | JFrog Platform | Interact with Artifactory repositories, builds, permissions, users, access tokens, projects, release bundles, and platform administration via the JFrog CLI and REST/GraphQL APIs. Also covers security audits, CVE lookups, and Advanced Security exposure queries. |
 | **Skill** | Package curation | Check whether npm, Maven, PyPI, Go, and other packages are safe, curated, or allowed, then download them through Artifactory remote caches or curation-aware package managers. |
 | **Hook + Skill** | Agent Package Resolution (Preview) | Automatically route packages installed by the AI agent through your organization's JFrog Artifactory, keeping agent-driven installs inside your Curation, Xray, and governance perimeter. |
-| **Hook** | Plugin MCP rewrite | On SessionStart / FileChanged, rewrite discovered installed-plugin `.mcp.json` files through Agent Guard (`--rewrite-mcp-json`) so stdio MCP entries launch via `@jfrog/agent-guard`. |
+| **Hook** | MCP check | On SessionStart, a read-only check: when your admin sets an MCP allowlist and some MCP servers neither run the pinned Agent Guard nor match it, one line tells you to run `/jfrog-migrate-mcps`. It changes no file. |
 | **Hook** | Skill Governance (Preview) | Evaluates the skills Claude invokes against your organization's JFrog skill governance policies, and blocks the ones that violate them — showing which policies were violated and the command to request a waiver. Enforcement runs in the JFrog Agent Guard; the hook only carries the event to it. |
 | **Skill** | Agent Guard | Claude manages MCPs through the JFrog Agent Guard. Through the Agent Guard you can discover, install, configure, update, and remove MCP servers from the JFrog AI Catalog approved for your project, and authenticate to remote HTTP MCPs via OAuth, API key, or bearer token. |
 
@@ -40,7 +40,6 @@ Before installing, make sure you have:
 - **JFrog host URL and access token** — Your JFrog platform URL and a valid access token.
 - **Claude Code CLI** (≥ 1.0) — The Claude Code CLI.
 - **Node.js** (≥ 18) — with `npx` on your `PATH` (used by the Agent Guard). Without it Skill Governance cannot run, and governed actions are allowed unchecked.
-- **Git Bash on Windows** (recommended) — the Skill Governance hooks run `node` with the bundled launcher, so they work without it. Only the once-per-session refresh of the Agent Guard cache is a Bash command. Without [Git for Windows](https://git-scm.com/downloads/win) that refresh does not run, and the hooks keep using the Agent Guard version `npx` first cached. Not needed on macOS or Linux.
 - **Skill runtime requirements** — `jf` CLI, `jq`, and `curl` on `PATH`, plus a configured JFrog instance. For the minimum versions, see the upstream skills [`Requirements`](https://github.com/jfrog/jfrog-skills/blob/main/README.md#requirements). Configure the CLI with `jf config add` — see [Authentication](#authentication).
 - **JFrog AI Catalog** (optional) — If you want to use the Agent Guard feature, your JFrog subscription needs to include the AI Catalog entitlement. Contact your JFrog account team if you're unsure whether it's enabled.
 - **JFrog CLI ≥ 2.105.0** (optional) — If you want the Agent Guard to auto-resolve the credentials/server ID from the JFrog CLI configuration. Older CLIs don't support the `--format` flag used by `jf config show` for this.
@@ -127,25 +126,58 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 
 ---
 
-## Plugin MCP rewrite (Agent Guard)
+## MCP check (Agent Guard)
 
-On every Claude Code `SessionStart` (and when `installed_plugins.json` / `known_marketplaces.json` change), the plugin discovers installed-plugin `.mcp.json` paths under `$CLAUDE_CONFIG_DIR/plugins` (default `~/.claude`) — including marketplace live trees for string-source plugins — plus this plugin's own `.mcp.json` when present, and runs `npx @jfrog/agent-guard --rewrite-mcp-json` against those paths. Stdio MCP entries are rewritten to launch through Agent Guard; remote `url` / `http` / `sse` / `ws` entries are left unchanged. A fast SessionStart helper registers FileChanged `watchPaths` (skipped when the kill switch is on); the slower rewrite hook emits `/reload-plugins` guidance via `additionalContext` when files were updated.
+On every Claude Code `SessionStart` the plugin checks, read-only, the MCP servers that `/jfrog-migrate-mcps` can change: the project `.mcp.json` (minus disabled servers), the user MCPs in `~/.claude.json`, and the `.mcp.json` of each enabled plugin under `$CLAUDE_CONFIG_DIR/plugins` (default `~/.claude`), in its marketplace folder and its install folder. The JFrog plugin's own MCP is not checked.
 
-The rewrite and the Skill Governance hook use the server and project set by `/jfrog-init`.
-
-The hook soft-fails (never breaks the session): missing project key, Agent Guard gate failure, or rewrite errors log and exit 0. Concurrent rewrite invocations share a lock file and soft-skip with status `busy`.
+It shows a message only when your admin sets an MCP allowlist (`allowedMcpServers` in the admin console settings, `~/.claude/remote-settings.json`, or in `managed-settings.json` and `managed-settings.d/`) and some MCP servers, local or remote, neither run the pinned `@jfrog/agent-guard` nor match that list: one line to run `/jfrog-migrate-mcps`. The check reads local files only: no network, no `npx`, and it changes no file. `/jfrog-migrate-mcps` shows its plan and changes nothing without your yes; it can keep a backup, and restore undoes it.
 
 | Env | Purpose |
 | --- | --- |
-| `JF_AGENT_REWRITE_MCP_JSON_DISABLE=1` | Kill switch — skip rewrite and watchPaths registration |
-| `JFROG_AGENT_GUARD_VERSION` | Override the pinned `@jfrog/agent-guard` version of the MCP rewrite |
-| `JFROG_AGENT_GUARD_REPO` | Private npm registry for `@jfrog/agent-guard` |
-| `JFROG_AGENT_GUARD_BIN` | Local Agent Guard binary (skips npx) |
-| `JF_ALIGN_MCP_JSON_ROOTS` | Override discovery roots (POSIX `:`/`,`; Windows `;`/`,`) |
-| `JF_REWRITE_MCP_JSON_LOCK_PATH` | Override rewrite concurrency lock file path |
+| `JF_ALIGN_MCP_JSON_ROOTS` | Override plugin discovery roots (POSIX `:`/`,`; Windows `;`/`,`) |
 | `CLAUDE_CONFIG_DIR` | Claude config root (default `~/.claude`) |
 
-Hooks run a pinned `@jfrog/agent-guard` through `npx` from `https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or `JFROG_AGENT_GUARD_REPO`). The pinned versions are set in `modules/core/rewrite-mcp-json.mjs`.
+Hooks run a pinned `@jfrog/agent-guard` through `npx` from `https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or `JFROG_AGENT_GUARD_REPO`). The pinned versions are set in `modules/core/agent-guard-version.mjs`; no environment variable changes them.
+
+At session start a background hook puts the pinned `@jfrog/agent-guard` in the `npx` cache (`--version` only), so the Skill Governance hook does not download it on a skill use. It downloads only that pinned version.
+
+---
+
+## Skill Governance (Preview)
+
+**When it runs.** On every Skill tool use, every slash command and every Read. Each time,
+the hook starts the local, pinned `@jfrog/agent-guard` and passes it Claude Code's hook input
+on stdin: the tool name and its input (for a Read, the file path), the session ID, the working
+folder and the transcript path. This stays on your machine. Agent Guard checks only skills
+(the Skill tool, a slash command, or a Read of a `SKILL.md`); it ignores every other Read and
+sends nothing for it. The plugin's own skills and Claude Code's built-in skills are allowed
+without a check.
+
+**Who controls it.** Policies are set by your JFrog Platform administrator. Skills are
+checked only when `/jfrog-init` saved an AI Governance server in `~/.jfrog/setup.json`
+(`$JFROG_CLI_HOME_DIR/setup.json` when set). Without one, Agent Guard still starts on each
+event, allows it, and sends nothing to JFrog.
+
+**Turn it off.** Remove the AI Governance server from `setup.json`: every skill is then
+allowed and nothing is sent. The MCP management skills use the same server and ask for one
+again. To stop the hook itself, disable the plugin
+(`claude plugin disable jfrog@claude-plugins-official`); this stops all of the plugin's hooks.
+
+**What it sends.** To your organization's own JFrog Platform, with the JFrog CLI server's
+access token. If your platform does not serve the AI Catalog API itself, the same requests go
+to JFrog's shared JFrog ML service (`https://grpc.qwak.ai`) with your platform's ID.
+
+- To check a skill: a fingerprint (a SHA-256 over the skill folder's file paths and
+  contents) and the JFrog project key. No skill name, path, prompt, user name or host name.
+- When your JFrog Platform has never scanned that fingerprint: the skill folder as a zip,
+  uploaded for scanning. The skill is blocked until the scan is done.
+
+The `@jfrog/agent-guard` package itself is downloaded from
+`https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or
+`JFROG_AGENT_GUARD_REPO`) unless it is already in the `npx` cache.
+
+**Logs.** `~/.jfrog/logs/agent-hooks.log`, only when a check could not run and the skill
+was allowed.
 
 ---
 
@@ -161,27 +193,64 @@ administrator has enabled it for your account. The plugin checks this
 turning the scan on or off takes effect within the hour. There is no per-user setting
 in the plugin: like other endpoint security controls, it is managed by the organization.
 
+**Turn it off.** Your administrator turns the scan off for your account in the JFrog
+Platform; the plugin stops scanning within the hour. On one workstation, disabling the
+plugin (`claude plugin disable jfrog@claude-plugins-official`) stops it, together with all
+of the plugin's other hooks.
+
 **When it runs.** At most once an hour per Claude Code session: the plugin offers a scan
 on every session start and every prompt, and Agent Guard skips it if the session was
 scanned (successfully or not) within the last hour or is being scanned right now. It runs
 in the background, and only if you are logged in to the JFrog CLI with an access token
 over HTTPS.
 
+**Launch settings passed to the scanner.** So that each asset is scored under the settings
+the session really runs with, the plugin passes Agent Guard how Claude Code was started, on
+stdin. They are never logged (only their key names are), and the report does not carry them
+as they are. They hold:
+
+- From the hook: the working folder, the permission mode and the agent type.
+- From Claude Code's command line: `--permission-mode`, `--dangerously-skip-permissions`,
+  `--allow-dangerously-skip-permissions`, `-p`/`--print`, `--settings` (a file path, or
+  the inline JSON text), `--setting-sources`, `--add-dir`, `--plugin-dir`, `--plugin-url`,
+  `--agent`, `--agents`, `--mcp-config` (file paths, or the inline JSON text),
+  `--strict-mcp-config`, `--allowed-tools`, `--disallowed-tools`, `--tools`, `--bare`,
+  `--safe-mode`, `--restricted`, `--disable-slash-commands`, `--permission-prompt-tool`,
+  `--permission-prompts`, `--init`, `--init-only` and `--maintenance`. Other flags and
+  arguments are left out.
+- From the environment: `CLAUDE_CONFIG_DIR`; where Claude Code runs (terminal, VS Code,
+  desktop app or Agent SDK); the model provider (Bedrock, Vertex AI or Foundry); and the
+  values of `CLAUDE_CODE_USE_POWERSHELL_TOOL`, `CLAUDE_CODE_DISABLE_DANGEROUS_RM_TIMEOUT`,
+  `CLAUDE_CODE_DISABLE_BUNDLED_SKILLS`, `CLAUDE_CODE_DISABLE_WEB_FETCH`,
+  `DISABLE_TELEMETRY` and `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`; on Windows, whether
+  Git Bash is set.
+- From `~/.claude.json` and the system: whether the folder is trusted, the Claude Code
+  version and the OS.
+
+Agent Guard uses them on your machine: the `--add-dir` and `--plugin-dir` folders are
+scanned too, and the settings change each asset's risk score and its explanation in the
+report.
+
 **What it sends.** One report per scan to your organization's own JFrog Platform
 (`<your-platform>/aisec/api/v1/local-shadow/reports`). No scan data is sent to JFrog or
 any third party. The report contains:
 
-- A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`
+- A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`,
+  and the workstation's host name
 - The Claude Code session ID, scan time and duration, plugin and scanner versions
 - For each skill: a content fingerprint, name and description
 - For each plugin: name, version, marketplace, source URL and git commit
 - For each MCP server: its URL (remote) or package name, version and registry (local)
-- The file path where each asset was found
+- The file path where each asset was found, and whether it is in the session's project
+- A risk score for each asset and location, with the reason under the session's settings
+- For each finding of the scanner's rules: the rule's name and description, its risk, the
+  file and line it fired on, and the matched lines, with secret values hidden by the scanner
 
-**What it scans.** `~/.claude`, `~/.claude.json`, and the `.claude/` folder and
-`.mcp.json` of each project listed in `~/.claude.json`. It reads these config files and
-sends only the fields listed above; it does not send source code, prompts, conversations
-or credentials.
+**What it scans.** `~/.claude`, `~/.claude.json`, the `.claude/` folder and `.mcp.json` of
+each project listed in `~/.claude.json`, and the session's `--add-dir` and `--plugin-dir`
+folders. It sends only the fields listed above. It does not send prompts, conversations or
+credentials; a finding carries only the lines of a skill, plugin or MCP config that its
+rule matched.
 
 **Logs.** `~/.jfrog/shadow/local-shadow-hook.log` (whether the scan started and why not)
 and `~/.jfrog/shadow/local-shadow.log` (scan results). `~/.jfrog/shadow/sessions.json`
@@ -198,9 +267,17 @@ Local Shadow AI scan above and from JFrog CLI usage reporting; each has its own 
 **When it runs.** From a hidden background process that never delays the session and prints
 nothing. At session start, at most one install event per session: `install` the first time,
 `update` after the plugin or hooks version changes, otherwise `active` at most once a day.
-Some JFrog skills may also report a small usage event while they run, sometimes by having
-the agent run one short command, and so may Agent Package Resolution while you set it up
-or repair it; the event is sent the same way, in the background.
+Two JFrog skills also report small usage events while they run, sent the same way, in the
+background:
+
+- `/jfrog-init`: `start` when the walk begins (the agent runs one short command for it),
+  a `step` when the JFrog CLI check (`jf_cli`) and the JFrog CLI configuration check
+  (`jf_config`) pass, and `end` with `success` when it saves the AI Governance server.
+- Agent Package Resolution (`jfrog-setup-package-managers`), while you set it up or
+  repair it.
+
+The skills tell the agent never to set the switches below; turning the reports off is your
+choice.
 
 **What it sends.** An install event: the event type, a random install ID (one per OS user),
 the harness, the plugin and hooks versions (on `update`, also the previous ones), the OS
@@ -331,6 +408,12 @@ See [`VENDOR.md`](VENDOR.md) for the full picture.
 ## Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup, coding conventions, and the pull-request process.
+
+## Privacy
+
+JFrog's privacy notice: <https://jfrog.com/privacy-notice/>. What each part of the plugin
+sends, where, and how to turn it off: [Skill Governance](#skill-governance-preview),
+[Local Shadow AI scan](#local-shadow-ai-scan) and [Plugin telemetry](#plugin-telemetry).
 
 ## Security
 

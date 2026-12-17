@@ -11,15 +11,9 @@
           },
           {
             "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/claude-register-align-watch-paths.mjs\"",
-            "timeout": 5,
-            "statusMessage": "Watching plugin MCP install metadata…"
-          },
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/claude-align-mcp-json.mjs\" session-start",
-            "timeout": 60,
-            "statusMessage": "Aligning plugin MCPs with JFrog Agent Guard…"
+            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/claude-mcp-pin-check.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Checking MCP servers against JFrog Agent Guard…"
           },
           {
             "type": "command",
@@ -33,19 +27,6 @@
             "async": true,
             "command": "node \"${CLAUDE_PLUGIN_ROOT}/modules/core/local-shadow-trigger.mjs\" session_start",
             "timeout": 90
-          }
-        ]
-      }
-    ],
-    "FileChanged": [
-      {
-        "matcher": "(installed_plugins|known_marketplaces)\\.json$",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/claude-align-mcp-json.mjs\" file-changed",
-            "timeout": 60,
-            "statusMessage": "Re-aligning plugin MCPs…"
           }
         ]
       }
