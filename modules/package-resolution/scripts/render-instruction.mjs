@@ -245,7 +245,17 @@ function routeHint(type, r) {
   const setup = "config-driven (Decision step 5)";
   switch (type) {
     case "npm":
-      return "`npm install <pkg> --registry <URL>`, `pnpm add <pkg> --registry <URL>`";
+      return (
+        "`npm install <pkg> --registry <URL>`, `pnpm add <pkg> --registry <URL>`, " +
+        "Yarn Classic `npm_config_always_auth=true yarn add <pkg> --registry <URL>` " +
+        "(the prefix is an env var, not a registry flag, and is always needed: Yarn 1 sends the token for unscoped packages only with it, so a bare `yarn add` gets a 401), " +
+        "Yarn Berry `YARN_NPM_REGISTRY_SERVER=<URL> YARN_NPM_ALWAYS_AUTH=true yarn add <pkg>`; " +
+        "write a `VAR=value` prefix per shell: bash `VAR=1 yarn add …`, PowerShell `$env:VAR='1'; yarn add …`, cmd `set VAR=1&& yarn add …`; " +
+        "its credential is the user's own `npmAuthToken` in `~/.yarnrc.yml` (the user adds it " +
+        "there in an editor; `yarn config set` needs the value on the command line), never a token on a command line. " +
+        "Corepack's own Yarn download is outside this routing: if it fails, tell the user, never change `packageManager` or install yarn globally. " +
+        "Classic `yarn.lock` public `resolved` URLs must be regenerated"
+      );
     case "pypi":
       return (
         "`pip install <pkg> --index-url <URL>`, `uv pip install <pkg> --index-url <URL>`, " +
@@ -256,13 +266,20 @@ function routeHint(type, r) {
     case "docker":
       return "`docker pull`, `podman pull`, `FROM`: prefix image refs (see Docker)";
     case "helm":
-      // `jf setup helm` only runs `helm registry login`; routing is by path:
-      // OCI refs are `<host>/<repoKey>/…` (no /artifactory context).
+      // `jf setup helm` only runs `helm registry login`. urlFor gives
+      // `oci://<host>/<repoKey>` for OCI repos (the default) and the classic
+      // https URL only when verify saw `helm`.
+      if (!r.baseUrl.startsWith("oci://")) {
+        return (
+          "`helm repo add <name> <URL> --username <user> --password-stdin`, then " +
+          "`helm pull`/`install <name>/<chart>`; `Chart.yaml` `dependencies[].repository` → `<URL>`. " +
+          "No public URL. Unbound → setup skill"
+        );
+      }
       return (
-        `\`helm\`: login-only setup; \`oci://<public-host>/…\` → ` +
-        `\`oci://${new URL(r.baseUrl).host}/${r.repoKey}/…\`. ` +
-        "same for `Chart.yaml` `dependencies[].repository`. No `helm repo add` of a public URL. " +
-        "Unbound → setup skill"
+        "login-only setup; `helm pull`/`install`/`template` `oci://<public-host>/…` → `<URL>/…`; " +
+        "`Chart.yaml` `dependencies[].repository` `oci://<public-host>/…` → `<URL>/…` before `helm dependency build`/`update`. " +
+        "No public `helm repo add`. Unbound → setup skill"
       );
     case "maven":
       return `\`mvn\`: ${setup}`;

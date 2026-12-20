@@ -102,6 +102,30 @@ export function parseNpmrcRegistries(body) {
 }
 
 /**
+ * Parse Yarn Classic default-registry lines from a `.yarnrc` body.
+ * Classic syntax is whitespace-separated: `registry "url"`, `registry url`,
+ * a quoted key (`"registry" "url"`), or a CLI-flag line (`--registry "url"`).
+ * Scoped `"@scope:registry"` lines are not the default and are ignored, like
+ * npm's. `#` starts a comment.
+ * @param {string} body
+ * @returns {string[]} registry URL values
+ */
+export function parseYarnrcRegistries(body) {
+  /** @type {string[]} */
+  const out = [];
+  for (const line of String(body || "").split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+    const m = trimmed.match(/^(?:--)?(["']?)registry\1(?:\s*=\s*|\s+)(.+)$/i);
+    if (m) {
+      const url = stripWrappedQuotes(m[2].replace(/\s+#.*$/, "").trim());
+      if (url) out.push(url);
+    }
+  }
+  return out;
+}
+
+/**
  * Parse pip `index-url` / `extra-index-url` values from a pip.conf body.
  * Mirrors paths used by jfrog-cli-artifactory setup (PIP_CONFIG_FILE or
  * ~/.config/pip/pip.conf / %APPDATA%/pip/pip.ini).
@@ -249,6 +273,21 @@ function readNpmRegistries(home) {
     }
   }
   return [];
+}
+
+/**
+ * Yarn Classic stores `yarn config set registry` in the user-wide `~/.yarnrc`.
+ * @param {string} [home]
+ * @returns {string[]}
+ */
+function readYarnRegistries(home) {
+  const file = path.join(resolveHome(home), ".yarnrc");
+  if (!existsSync(file)) return [];
+  try {
+    return parseYarnrcRegistries(readFileSync(file, "utf8"));
+  } catch {
+    return [];
+  }
 }
 
 /**
@@ -782,6 +821,13 @@ export function detectSetupConflict(packageManager, targetUrl, opts = {}) {
     // CLI builds that still configure pnpm by rewriting NPM_CONFIG_USERCONFIG.
     existing = [
       ...readPnpmRegistries(opts.home),
+      ...readNpmRegistries(opts.home),
+    ];
+  } else if (pm === "yarn") {
+    // Union: Yarn Classic reads the npm config before its own `registry`, so a
+    // foreign `~/.npmrc` beats `~/.yarnrc` and is what yarn uses today.
+    existing = [
+      ...readYarnRegistries(opts.home),
       ...readNpmRegistries(opts.home),
     ];
   } else if (pm === "pip" || pm === "pipenv") {
