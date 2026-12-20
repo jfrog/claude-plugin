@@ -39,7 +39,7 @@ Before installing, make sure you have:
 
 - **JFrog host URL and access token** — Your JFrog platform URL and a valid access token.
 - **Claude Code CLI** (≥ 1.0) — The Claude Code CLI.
-- **Node.js** (≥ 18) — with `npx` on your `PATH` (used by the Agent Guard). Without it Skill Governance cannot run, and governed actions are allowed unchecked.
+- **Node.js** (≥ 20) — with `npx` on your `PATH` (used by the Agent Guard). Without it Skill Governance cannot run, and governed actions are allowed unchecked.
 - **Skill runtime requirements** — `jf` CLI, `jq`, and `curl` on `PATH`, plus a configured JFrog instance. For the minimum versions, see the upstream skills [`Requirements`](https://github.com/jfrog/jfrog-skills/blob/main/README.md#requirements). Configure the CLI with `jf config add` — see [Authentication](#authentication).
 - **JFrog AI Catalog** (optional) — If you want to use the Agent Guard feature, your JFrog subscription needs to include the AI Catalog entitlement. Contact your JFrog account team if you're unsure whether it's enabled.
 - **JFrog CLI ≥ 2.105.0** (optional) — If you want the Agent Guard to auto-resolve the credentials/server ID from the JFrog CLI configuration. Older CLIs don't support the `--format` flag used by `jf config show` for this.
@@ -128,7 +128,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 
 ## MCP check (Agent Guard)
 
-On every Claude Code `SessionStart` the plugin checks, read-only, the MCP servers that `/jfrog-migrate-mcps` can change: the project `.mcp.json` (minus disabled servers), the user MCPs in `~/.claude.json`, and the `.mcp.json` of each enabled plugin under `$CLAUDE_CONFIG_DIR/plugins` (default `~/.claude`), in its marketplace folder and its install folder. The JFrog plugin's own MCP is not checked.
+On every Claude Code `SessionStart` the plugin checks, read-only, the MCP servers that `/jfrog-migrate-mcps` can change: the project `.mcp.json` (minus disabled servers), the user MCPs in `~/.claude.json`, and the `.mcp.json` of each enabled plugin under `$CLAUDE_CONFIG_DIR/plugins` (default `~/.claude`, or `CLAUDE_CODE_PLUGIN_CACHE_DIR` when set), in its marketplace folder and its install folder. The JFrog plugin's own MCP is not checked.
 
 It shows a message only when your admin sets an MCP allowlist (`allowedMcpServers` in the admin console settings, `~/.claude/remote-settings.json`, or in `managed-settings.json` and `managed-settings.d/`) and some MCP servers, local or remote, neither run the pinned `@jfrog/agent-guard` nor match that list: one line to run `/jfrog-migrate-mcps`. The check reads local files only: no network, no `npx`, and it changes no file. `/jfrog-migrate-mcps` shows its plan and changes nothing without your yes; it can keep a backup, and restore undoes it.
 
@@ -136,6 +136,7 @@ It shows a message only when your admin sets an MCP allowlist (`allowedMcpServer
 | --- | --- |
 | `JF_ALIGN_MCP_JSON_ROOTS` | Override plugin discovery roots (POSIX `:`/`,`; Windows `;`/`,`) |
 | `CLAUDE_CONFIG_DIR` | Claude config root (default `~/.claude`) |
+| `CLAUDE_CODE_PLUGIN_CACHE_DIR` | Claude Code plugins folder; when set, the check reads plugins here instead of `$CLAUDE_CONFIG_DIR/plugins` |
 
 Hooks run a pinned `@jfrog/agent-guard` through `npx` from `https://releases.jfrog.io/artifactory/api/npm/coding-agents-npm/` (or `JFROG_AGENT_GUARD_REPO`). The pinned versions are set in `modules/core/agent-guard-version.mjs`; no environment variable changes them.
 
