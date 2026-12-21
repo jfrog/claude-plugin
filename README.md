@@ -415,7 +415,8 @@ See [`CONTRIBUTING.md`](CONTRIBUTING.md) for development setup, coding conventio
 
 JFrog's privacy notice: <https://jfrog.com/privacy-notice/>. What each part of the plugin
 sends, where, and how to turn it off: [Skill Governance](#skill-governance-preview),
-[Local Shadow AI scan](#local-shadow-ai-scan) and [Plugin telemetry](#plugin-telemetry).
+[Local Shadow AI scan](#local-shadow-ai-scan) and [Plugin telemetry](#plugin-telemetry). The
+JFrog MCP server also gets an `X-Agent-Plugin` header naming your coding agent (see [Features](#features)).
 
 ## Security
 
