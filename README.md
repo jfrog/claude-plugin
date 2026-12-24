@@ -136,7 +136,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
 | MCP missing after install | Run `/jfrog-init`, complete OAuth if prompted, **restart Claude Code**, re-check MCP tools. | Assume `JFROG_URL` alone will register MCP. |
-| MCP fails with `jfrog-host-not-set.invalid` | Run `/plugin configure jfrog@claude-plugins-official` and enter your JFrog host, or run `/jfrog-init`. Then **restart Claude Code**. | Reinstall the plugin. |
+| MCP fails with `jfrog-host-not-set.invalid`, or its address is `https:///mcp` | Run `/plugin configure jfrog@claude-plugins-official` and enter your JFrog host, or run `/jfrog-init`. Then **restart Claude Code**. | Reinstall the plugin. |
 | MCP fails with `URL is unset or invalid` | Add `https://` to the start of `JFROG_URL`, or unset it to use the host you entered, then **restart Claude Code**. | Change only the plugin option: `JFROG_URL` wins over it. |
 | MCP address starts with `https://https://` | Run `/plugin configure jfrog@claude-plugins-official` and enter the host without `https://`, then **restart Claude Code**. | Reinstall the plugin. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
