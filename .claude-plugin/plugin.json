@@ -29,13 +29,5 @@
     "package-resolution",
     "ai-catalog",
     "mcp"
-  ],
-  "userConfig": {
-    "jfrog_host": {
-      "type": "string",
-      "title": "JFrog Platform host",
-      "description": "Your JFrog host without https://, for example mycompany.jfrog.io. Not used when the JFROG_URL environment variable is set.",
-      "default": "jfrog-host-not-set.invalid"
-    }
-  }
+  ]
 }

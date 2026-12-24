@@ -47,9 +47,6 @@ jobs:
       - name: Run plugin directory check unit tests
         run: node --test scripts/plugin-directory-checks.test.mjs
 
-      - name: Run MCP setup question check unit tests
-        run: node --test scripts/mcp-user-config.test.mjs
-
       - name: Run MCP check hook unit tests
         run: node --test scripts/claude-mcp-json-discover.test.mjs scripts/claude-mcp-pin-check.test.mjs
 

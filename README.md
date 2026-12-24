@@ -38,7 +38,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 Before installing, make sure you have:
 
 - **JFrog host URL and access token** — Your JFrog platform URL and a valid access token.
-- **Claude Code CLI** (≥ 2.1.119) — The Claude Code CLI. Older versions do not load the JFrog MCP server from this plugin.
+- **Claude Code CLI** (≥ 2.1.80) — The oldest version this plugin is tested with.
 - **Node.js** (≥ 20) — with `npx` on your `PATH` (used by the Agent Guard). Without it Skill Governance cannot run, and governed actions are allowed unchecked.
 - **Skill runtime requirements** — `jf` CLI, `jq`, and `curl` on `PATH`, plus a configured JFrog instance. For the minimum versions, see the upstream skills [`Requirements`](https://github.com/jfrog/jfrog-skills/blob/main/README.md#requirements). Configure the CLI with `jf config add` — see [Authentication](#authentication).
 - **JFrog AI Catalog** (optional) — If you want to use the Agent Guard feature, your JFrog subscription needs to include the AI Catalog entitlement. Contact your JFrog account team if you're unsure whether it's enabled.
@@ -70,15 +70,7 @@ claude plugin marketplace update claude-plugins-official
 claude plugin install jfrog@claude-plugins-official
 ```
 
-The plugin has a **JFrog Platform host** option. Claude Code does not ask for it during install, so set it after installing: run `/plugin configure jfrog@claude-plugins-official` and enter the host without `https://`, e.g. `mycompany.jfrog.io`. Or pass it when you install from a terminal:
-
-```bash
-claude plugin install jfrog@claude-plugins-official --config jfrog_host=mycompany.jfrog.io
-```
-
-Run `/plugin configure` again to change it later. If the `JFROG_URL` environment variable is set, it is used instead of this option.
-
-Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below. `/jfrog-init` writes the address from your JFrog CLI configuration into the installed plugin, and until the next plugin update neither the option nor `JFROG_URL` changes it. To use another JFrog Platform, update the JFrog CLI configuration, re-run `/jfrog-init` and restart.
+Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below.
 
 ### Local development
 
@@ -96,7 +88,7 @@ claude --plugin-dir /path/to/claude-plugin
 
 | Variable | Description |
 | --- | --- |
-| `JFROG_URL` | Optional if you set the plugin's **JFrog Platform host** option. Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
+| `JFROG_URL` | Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
 | `JFROG_ACCESS_TOKEN` | Your JFrog access token |
 
 ### 2. Configure the JFrog CLI
@@ -136,9 +128,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
 | MCP missing after install | Run `/jfrog-init`, complete OAuth if prompted, **restart Claude Code**, re-check MCP tools. | Assume `JFROG_URL` alone will register MCP. |
-| MCP fails with `jfrog-host-not-set.invalid`, or its address is `https:///mcp` | Run `/plugin configure jfrog@claude-plugins-official` and enter your JFrog host, or run `/jfrog-init`. Then **restart Claude Code**. | Reinstall the plugin. |
-| MCP fails with `URL is unset or invalid` | Add `https://` to the start of `JFROG_URL`, or unset it to use the host you entered, then **restart Claude Code**. | Change only the plugin option: `JFROG_URL` wins over it. |
-| MCP address starts with `https://https://` | Run `/plugin configure jfrog@claude-plugins-official` and enter the host without `https://`, then **restart Claude Code**. | Reinstall the plugin. |
+| `Plugin jfrog has an invalid MCP url` | Add `https://` to the start of `JFROG_URL`, then **restart Claude Code**. | Reinstall the plugin. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
 | Install fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry. | Treat `plugins.0.source` as a diagnosis of this plugin. |
 

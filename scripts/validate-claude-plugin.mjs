@@ -8,7 +8,6 @@ import { promises as fs } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 
-import { checkMcpUserConfig } from "./mcp-user-config.mjs";
 import { checkDirectoryRules, listTrackedEntries } from "./plugin-directory-checks.mjs";
 
 const repoRoot = process.cwd();
@@ -122,13 +121,6 @@ async function main() {
   }
 
   await validateSkills(repoRoot, pluginName);
-
-  try {
-    const mcp = JSON.parse(await fs.readFile(path.join(repoRoot, ".mcp.json"), "utf8"));
-    checkMcpUserConfig(mcp, pluginManifest).forEach(addError);
-  } catch (err) {
-    addError(`could not read .mcp.json: ${err.message}`);
-  }
 
   try {
     for (const message of checkDirectoryRules(repoRoot, listTrackedEntries(repoRoot))) {
