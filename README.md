@@ -70,15 +70,15 @@ claude plugin marketplace update claude-plugins-official
 claude plugin install jfrog@claude-plugins-official
 ```
 
-Claude Code asks for your **JFrog Platform host** when you enable the plugin. Enter it without `https://`, e.g. `mycompany.jfrog.io`. From a terminal, pass it on install instead:
+The plugin has a **JFrog Platform host** option. Claude Code does not ask for it during install, so set it after installing: run `/plugin configure jfrog@claude-plugins-official` and enter the host without `https://`, e.g. `mycompany.jfrog.io`. Or pass it when you install from a terminal:
 
 ```bash
 claude plugin install jfrog@claude-plugins-official --config jfrog_host=mycompany.jfrog.io
 ```
 
-To change it later, run `/plugin configure jfrog@claude-plugins-official`. If the `JFROG_URL` environment variable is set, it is used instead of this answer.
+Run `/plugin configure` again to change it later. If the `JFROG_URL` environment variable is set, it is used instead of this option.
 
-Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below. `/jfrog-init` writes the address from your JFrog CLI configuration into the installed plugin, and until the next plugin update neither your answer nor `JFROG_URL` changes it. To use another JFrog Platform, update the JFrog CLI configuration, re-run `/jfrog-init` and restart.
+Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below. `/jfrog-init` writes the address from your JFrog CLI configuration into the installed plugin, and until the next plugin update neither the option nor `JFROG_URL` changes it. To use another JFrog Platform, update the JFrog CLI configuration, re-run `/jfrog-init` and restart.
 
 ### Local development
 
@@ -96,7 +96,7 @@ claude --plugin-dir /path/to/claude-plugin
 
 | Variable | Description |
 | --- | --- |
-| `JFROG_URL` | Optional if you entered your JFrog host when enabling the plugin. Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
+| `JFROG_URL` | Optional if you set the plugin's **JFrog Platform host** option. Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
 | `JFROG_ACCESS_TOKEN` | Your JFrog access token |
 
 ### 2. Configure the JFrog CLI
