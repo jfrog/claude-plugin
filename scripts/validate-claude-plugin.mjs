@@ -121,6 +121,7 @@ async function main() {
   }
 
   await validateSkills(repoRoot, pluginName);
+  await validateMcpUserConfig(repoRoot, pluginManifest);
 
   try {
     for (const message of checkDirectoryRules(repoRoot, listTrackedEntries(repoRoot))) {
@@ -131,6 +132,26 @@ async function main() {
   }
 
   summarizeAndExit();
+}
+
+// Claude Code drops an MCP server whose url uses an unanswered `required`
+// option, even when JFROG_URL is set, so existing users would lose the server.
+async function validateMcpUserConfig(root, manifest) {
+  let mcp;
+  try {
+    mcp = await fs.readFile(path.join(root, ".mcp.json"), "utf8");
+  } catch (err) {
+    addError(`could not read .mcp.json: ${err.message}`);
+    return;
+  }
+  for (const [, key] of mcp.matchAll(/\$\{user_config\.(\w+)\}/g)) {
+    const option = manifest.userConfig?.[key];
+    if (!option) {
+      addError(`.mcp.json uses \${user_config.${key}}, which plugin.json does not declare under "userConfig".`);
+    } else if (option.required || !option.default) {
+      addError(`userConfig.${key} in plugin.json must not be required and needs a default: .mcp.json uses it.`);
+    }
+  }
 }
 
 function summarizeAndExit() {
