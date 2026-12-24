@@ -191,17 +191,20 @@ Claude Code environments run and spot unapproved or risky assets.
 **When it is on.** The scan is on for every JFrog Platform account with the AI Catalog
 entitlement. The plugin checks this
 (`GET /aisec/api/v1/local-shadow/scanning-enabled`) and keeps the answer for an hour.
-There is no separate setting, for the account or for a user, that turns only the scan off.
+Older self-hosted platform releases may keep the scan off. There is no separate setting, for
+the account or for a user, that turns only the scan off.
 
-**Turn it off.** On a workstation, disable the plugin
-(`claude plugin disable jfrog@claude-plugins-official`). This stops the scan together with
-all of the plugin's other hooks.
+**Turn it off.** On a workstation, remove the AI Governance server from
+`~/.jfrog/setup.json`; this also turns off Skill Governance. Or disable the plugin
+(`claude plugin disable jfrog@claude-plugins-official`), which stops all of its hooks.
 
 **When it runs.** At most once an hour per Claude Code session: the plugin offers a scan
 on every session start and every prompt, and Agent Guard skips it if the session was
 scanned (successfully or not) within the last hour or is being scanned right now. It runs
-in the background, and only if you are logged in to the JFrog CLI with an access token
-over HTTPS.
+in the background, and only if `/jfrog-init` saved an AI Governance server in
+`~/.jfrog/setup.json` (`$JFROG_CLI_HOME_DIR/setup.json` when set) and you are logged in to
+that server in the JFrog CLI with an access token over HTTPS. A workstation without this is
+not scanned, so it is missing from the inventory.
 
 **Launch settings passed to the scanner.** So that each asset is scored under the settings
 the session really runs with, the plugin passes Agent Guard how Claude Code was started, on
@@ -232,23 +235,28 @@ report.
 
 **What it sends.** One report per scan to your organization's own JFrog Platform
 (`<your-platform>/aisec/api/v1/local-shadow/reports`). No scan data is sent to JFrog or
-any third party. The report contains:
+any third party. Your platform stores each report under the JFrog username that the JFrog
+CLI is logged in with. The report contains:
 
 - A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`,
   and the workstation's host name
 - The Claude Code session ID, scan time and duration, plugin and scanner versions
 - For each skill: a content fingerprint, name and description
-- For each plugin: name, version, marketplace, source URL and git commit
-- For each MCP server: its URL (remote) or package name, version and registry (local)
+- For each plugin: name, description, version, marketplace, source URL and git commit
+- For each MCP server: its name, and its URL (remote) or package name, version and registry
+  (local)
 - The file path where each asset was found, and whether it is in the session's project
 - A risk score for each asset and location, with the reason under the session's settings
-- For each finding of the scanner's rules: the rule's name and description, its risk, and the
-  file and line it fired on. The text of the matched lines is not sent by default
+- For each finding of the scanner's rules: the rule's name and description, its risk on its
+  own and under the session's settings with the reason, and the file and line it fired on. The
+  text of the matched lines is not sent by default
 
 **What it scans.** `~/.claude`, `~/.claude.json`, the `.claude/` folder and `.mcp.json` of
-each project listed in `~/.claude.json`, and the session's `--add-dir` and `--plugin-dir`
-folders. It sends only the fields listed above. It does not send prompts, conversations or
-credentials.
+each project listed in `~/.claude.json`, the session's `--add-dir` and `--plugin-dir`
+folders, and the folder where an administrator deploys Claude Code settings, skills and
+`managed-mcp.json` (`/Library/Application Support/ClaudeCode` on macOS, `/etc/claude-code` on
+Linux, `C:\Program Files\ClaudeCode` on Windows). It sends only the fields listed above. It
+does not send prompts, conversations or credentials.
 
 **Logs.** `~/.jfrog/shadow/local-shadow-hook.log` (whether the scan started and why not)
 and `~/.jfrog/shadow/local-shadow.log` (scan results). `~/.jfrog/shadow/sessions.json`
