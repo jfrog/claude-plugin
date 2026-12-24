@@ -88,7 +88,7 @@ claude --plugin-dir /path/to/claude-plugin
 
 | Variable | Description |
 | --- | --- |
-| `JFROG_URL` | Your JFrog platform URL, e.g. `https://mycompany.jfrog.io` (no trailing `/`). |
+| `JFROG_URL` | Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
 | `JFROG_ACCESS_TOKEN` | Your JFrog access token |
 
 ### 2. Configure the JFrog CLI
@@ -103,6 +103,13 @@ If you have never configured the JFrog CLI on this machine:
 3. Follow the interactive prompts to enter the same JFrog platform URL and access token.
 
 Setting `JFROG_URL` / `JFROG_ACCESS_TOKEN` alone does **not** replace a successful `/jfrog-init` walk or repair a failed one. Fix the step `/jfrog-init` reports, re-run it, then restart Claude Code.
+
+### Claude Code on the web
+
+Cloud sessions do not see the variables or the JFrog CLI configuration on your computer. In the settings of your cloud environment:
+
+1. Add `JFROG_URL` as an environment variable, including `https://`.
+2. Set **Network access** to **Limited** and add your JFrog host (for example `mycompany.jfrog.io`) under **Allowed domains**. Leave **Allow package managers** checked if your sessions install packages from public registries.
 
 ---
 
@@ -121,6 +128,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
 | MCP missing after install | Run `/jfrog-init`, complete OAuth if prompted, **restart Claude Code**, re-check MCP tools. | Assume `JFROG_URL` alone will register MCP. |
+| `Plugin jfrog has an invalid MCP url` | Add `https://` to the start of `JFROG_URL`, then **restart Claude Code**. | Reinstall the plugin. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
 | Install fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry. | Treat `plugins.0.source` as a diagnosis of this plugin. |
 
