@@ -188,16 +188,14 @@ The plugin can report which AI assets (skills, plugins, MCP servers) are install
 on a developer's workstation, so the organization can see what its developers'
 Claude Code environments run and spot unapproved or risky assets.
 
-**Who controls it.** The scan is off by default. It runs only when your JFrog Platform
-administrator has enabled it for your account. The plugin checks this
-(`GET /aisec/api/v1/local-shadow/scanning-enabled`) and keeps the answer for an hour, so
-turning the scan on or off takes effect within the hour. There is no per-user setting
-in the plugin: like other endpoint security controls, it is managed by the organization.
+**When it is on.** The scan is on for every JFrog Platform account with the AI Catalog
+entitlement. The plugin checks this
+(`GET /aisec/api/v1/local-shadow/scanning-enabled`) and keeps the answer for an hour.
+There is no separate setting, for the account or for a user, that turns only the scan off.
 
-**Turn it off.** Your administrator turns the scan off for your account in the JFrog
-Platform; the plugin stops scanning within the hour. On one workstation, disabling the
-plugin (`claude plugin disable jfrog@claude-plugins-official`) stops it, together with all
-of the plugin's other hooks.
+**Turn it off.** On a workstation, disable the plugin
+(`claude plugin disable jfrog@claude-plugins-official`). This stops the scan together with
+all of the plugin's other hooks.
 
 **When it runs.** At most once an hour per Claude Code session: the plugin offers a scan
 on every session start and every prompt, and Agent Guard skips it if the session was
@@ -234,7 +232,8 @@ report.
 
 **What it sends.** One report per scan to your organization's own JFrog Platform
 (`<your-platform>/aisec/api/v1/local-shadow/reports`). No scan data is sent to JFrog or
-any third party. The report contains:
+any third party. Your platform stores each report under the JFrog username that `jf` is
+logged in with. The report contains:
 
 - A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`,
   and the workstation's host name
@@ -244,14 +243,13 @@ any third party. The report contains:
 - For each MCP server: its URL (remote) or package name, version and registry (local)
 - The file path where each asset was found, and whether it is in the session's project
 - A risk score for each asset and location, with the reason under the session's settings
-- For each finding of the scanner's rules: the rule's name and description, its risk, the
-  file and line it fired on, and the matched lines, with secret values hidden by the scanner
+- For each finding of the scanner's rules: the rule's name and description, its risk, and the
+  file and line it fired on. The text of the matched lines is not sent by default
 
 **What it scans.** `~/.claude`, `~/.claude.json`, the `.claude/` folder and `.mcp.json` of
 each project listed in `~/.claude.json`, and the session's `--add-dir` and `--plugin-dir`
 folders. It sends only the fields listed above. It does not send prompts, conversations or
-credentials; a finding carries only the lines of a skill, plugin or MCP config that its
-rule matched.
+credentials.
 
 **Logs.** `~/.jfrog/shadow/local-shadow-hook.log` (whether the scan started and why not)
 and `~/.jfrog/shadow/local-shadow.log` (scan results). `~/.jfrog/shadow/sessions.json`
@@ -263,7 +261,7 @@ holds each session's last scan; delete it to let every session scan on its next 
 
 The plugin reports small events so JFrog can count installs per harness and version and
 see which JFrog skills and other parts of the plugin are used. This is separate from the
-Local Shadow AI scan above and from JFrog CLI usage reporting; each has its own switch.
+Local Shadow AI scan above and from JFrog CLI usage reporting, and has its own switch.
 
 **When it runs.** From a hidden background process that never delays the session and prints
 nothing. At session start, at most one install event per session: `install` the first time,
