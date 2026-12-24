@@ -78,7 +78,7 @@ claude plugin install jfrog@claude-plugins-official --config jfrog_host=mycompan
 
 To change it later, run `/plugin configure jfrog@claude-plugins-official`. If the `JFROG_URL` environment variable is set, it is used instead of this answer.
 
-Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below.
+Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below. `/jfrog-init` writes the address from your JFrog CLI configuration into the installed plugin, and until the next plugin update neither your answer nor `JFROG_URL` changes it. To use another JFrog Platform, update the JFrog CLI configuration, re-run `/jfrog-init` and restart.
 
 ### Local development
 
@@ -137,7 +137,8 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | --- | --- | --- |
 | MCP missing after install | Run `/jfrog-init`, complete OAuth if prompted, **restart Claude Code**, re-check MCP tools. | Assume `JFROG_URL` alone will register MCP. |
 | MCP fails with `jfrog-host-not-set.invalid` | Run `/plugin configure jfrog@claude-plugins-official` and enter your JFrog host, or run `/jfrog-init`. Then **restart Claude Code**. | Reinstall the plugin. |
-| `Plugin jfrog has an invalid MCP url` | Add `https://` to the start of `JFROG_URL`, then **restart Claude Code**. | Reinstall the plugin. |
+| MCP fails with `URL is unset or invalid` | Add `https://` to the start of `JFROG_URL`, or unset it to use the host you entered, then **restart Claude Code**. | Change only the plugin option: `JFROG_URL` wins over it. |
+| MCP address starts with `https://https://` | Run `/plugin configure jfrog@claude-plugins-official` and enter the host without `https://`, then **restart Claude Code**. | Reinstall the plugin. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
 | Install fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry. | Treat `plugins.0.source` as a diagnosis of this plugin. |
 
