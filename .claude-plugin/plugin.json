@@ -2,7 +2,7 @@
   "name": "jfrog",
   "displayName": "JFrog Platform",
   "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
-  "version": "0.4.18",
+  "version": "0.4.19",
   "author": {
     "name": "JFrog Ltd.",
     "email": "devrel@jfrog.com",
