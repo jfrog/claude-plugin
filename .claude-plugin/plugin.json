@@ -1,8 +1,8 @@
 {
   "name": "jfrog",
-  "displayName": "JFrog",
-  "description": "Official JFrog plugin. Connect Claude Code to JFrog to manage, secure, and govern your software supply chain. Give agents the context to build secure, compliant software.",
-  "version": "0.4.18",
+  "displayName": "JFrog Platform",
+  "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
+  "version": "0.4.19",
   "author": {
     "name": "JFrog Ltd.",
     "email": "devrel@jfrog.com",
@@ -11,7 +11,11 @@
   "repository": "https://github.com/jfrog/claude-plugin",
   "homepage": "https://jfrog.com",
   "license": "Apache-2.0",
+  "icon": "./assets/logo.svg",
+  "documentationUrl": "https://docs.jfrog.com/integrations/docs/claude-code",
+  "supportUrl": "https://jfrog.com/support/",
   "privacyPolicyUrl": "https://jfrog.com/privacy-notice/",
+  "termsOfServiceUrl": "https://jfrog.com/terms-and-conditions/",
   "keywords": [
     "jfrog",
     "artifactory",
@@ -23,6 +27,7 @@
     "curation",
     "agent-guard",
     "package-resolution",
-    "ai-catalog"
+    "ai-catalog",
+    "mcp"
   ]
 }

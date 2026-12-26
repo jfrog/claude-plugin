@@ -38,7 +38,7 @@ The JFrog plugin provides the following capabilities, grouped by component:
 Before installing, make sure you have:
 
 - **JFrog host URL and access token** — Your JFrog platform URL and a valid access token.
-- **Claude Code CLI** (≥ 1.0) — The Claude Code CLI.
+- **Claude Code CLI** (≥ 2.1.80) — The oldest version this plugin is tested with.
 - **Node.js** (≥ 20) — with `npx` on your `PATH` (used by the Agent Guard). Without it Skill Governance cannot run, and governed actions are allowed unchecked.
 - **Skill runtime requirements** — `jf` CLI, `jq`, and `curl` on `PATH`, plus a configured JFrog instance. For the minimum versions, see the upstream skills [`Requirements`](https://github.com/jfrog/jfrog-skills/blob/main/README.md#requirements). Configure the CLI with `jf config add` — see [Authentication](#authentication).
 - **JFrog AI Catalog** (optional) — If you want to use the Agent Guard feature, your JFrog subscription needs to include the AI Catalog entitlement. Contact your JFrog account team if you're unsure whether it's enabled.
@@ -88,7 +88,7 @@ claude --plugin-dir /path/to/claude-plugin
 
 | Variable | Description |
 | --- | --- |
-| `JFROG_URL` | Your JFrog platform URL, e.g. `https://mycompany.jfrog.io` (no trailing `/`). |
+| `JFROG_URL` | Your full JFrog platform URL, **including `https://`** and without a trailing `/`, e.g. `https://mycompany.jfrog.io`. |
 | `JFROG_ACCESS_TOKEN` | Your JFrog access token |
 
 ### 2. Configure the JFrog CLI
@@ -103,6 +103,13 @@ If you have never configured the JFrog CLI on this machine:
 3. Follow the interactive prompts to enter the same JFrog platform URL and access token.
 
 Setting `JFROG_URL` / `JFROG_ACCESS_TOKEN` alone does **not** replace a successful `/jfrog-init` walk or repair a failed one. Fix the step `/jfrog-init` reports, re-run it, then restart Claude Code.
+
+### Claude Code on the web
+
+Cloud sessions do not see the variables or the JFrog CLI configuration on your computer. In the settings of your cloud environment:
+
+1. Add `JFROG_URL` as an environment variable, including `https://`.
+2. Set **Network access** to **Limited** and add your JFrog host (for example `mycompany.jfrog.io`) under **Allowed domains**. Leave **Allow package managers** checked if your sessions install packages from public registries.
 
 ---
 
@@ -121,6 +128,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | Symptom | Do this | Do **not** do this |
 | --- | --- | --- |
 | MCP missing after install | Run `/jfrog-init`, complete OAuth if prompted, **restart Claude Code**, re-check MCP tools. | Assume `JFROG_URL` alone will register MCP. |
+| `Plugin jfrog has an invalid MCP url` | Add `https://` to the start of `JFROG_URL`, then **restart Claude Code**. | Reinstall the plugin. |
 | MCP shows **Needs authentication** after a plugin update | Sign in to the JFrog MCP once more (`/mcp`). An update that changes the plugin's MCP entry makes Claude Code ask again. | Reinstall the plugin or re-run `/jfrog-init` to fix it. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
 | Install fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry. | Treat `plugins.0.source` as a diagnosis of this plugin. |
