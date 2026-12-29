@@ -265,7 +265,7 @@ each project listed in `~/.claude.json`, the session's `--add-dir` and `--plugin
 folders, and the folder where an administrator deploys Claude Code settings, skills and
 `managed-mcp.json` (`/Library/Application Support/ClaudeCode` on macOS, `/etc/claude-code` on
 Linux, `C:\Program Files\ClaudeCode` on Windows). It sends only the fields listed above. It
-does not send prompts, conversations or credentials.
+does not send prompts or conversations.
 
 **Logs.** `~/.jfrog/shadow/local-shadow-hook.log` (whether the scan started and why not)
 and `~/.jfrog/shadow/local-shadow.log` (scan results). `~/.jfrog/shadow/sessions.json`
