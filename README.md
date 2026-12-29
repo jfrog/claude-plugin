@@ -244,9 +244,8 @@ scanned too, and the settings change each asset's risk score and its explanation
 report.
 
 **What it sends.** One report per scan to your organization's own JFrog Platform
-(`<your-platform>/aisec/api/v1/local-shadow/reports`). No scan data is sent to JFrog or
-any third party. Your platform stores each report under the JFrog username that the JFrog
-CLI is logged in with. The report contains:
+(`<your-platform>/aisec/api/v1/local-shadow/reports`). Your platform stores each report under
+the JFrog username that the JFrog CLI is logged in with. The report contains:
 
 - A random workstation ID, generated once and stored in `~/.jfrog/shadow/workstation-id`,
   and the workstation's host name
