@@ -69,24 +69,11 @@ claude plugin marketplace add jfrog/claude-plugin
 claude plugin install jfrog@jfrog-claude-plugin
 ```
 
-**Turn on auto-update.** Claude Code does not update this marketplace automatically by default. Run `/plugin`, open the **Marketplaces** tab, select `jfrog-claude-plugin`, and turn on auto-update. To update by hand:
+To update to a newer release:
 
 ```bash
 claude plugin marketplace update jfrog-claude-plugin
 claude plugin update jfrog@jfrog-claude-plugin
-```
-
-Administrators can add the marketplace with auto-update for all users in managed settings:
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "jfrog-claude-plugin": {
-      "source": { "source": "github", "repo": "jfrog/claude-plugin" },
-      "autoUpdate": true
-    }
-  }
-}
 ```
 
 #### Or from the Anthropic marketplace
