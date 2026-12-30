@@ -51,7 +51,47 @@ Before installing, make sure you have:
 
 ### Install the Claude plugin
 
-From the official Anthropic marketplace, inside Claude Code:
+The plugin is in two marketplaces: `jfrog-claude-plugin` (this repository, recommended), which gets each release first, and `claude-plugins-official` (Anthropic), which can lag behind. **Install from only one.**
+
+#### Recommended: from the JFrog marketplace
+
+Inside Claude Code:
+
+```
+/plugin marketplace add jfrog/claude-plugin
+/plugin install jfrog@jfrog-claude-plugin
+```
+
+Or from a terminal:
+
+```bash
+claude plugin marketplace add jfrog/claude-plugin
+claude plugin install jfrog@jfrog-claude-plugin
+```
+
+**Turn on auto-update.** Claude Code does not update this marketplace automatically by default. Run `/plugin`, open the **Marketplaces** tab, select `jfrog-claude-plugin`, and turn on auto-update. To update by hand:
+
+```bash
+claude plugin marketplace update jfrog-claude-plugin
+claude plugin update jfrog@jfrog-claude-plugin
+```
+
+Administrators can add the marketplace with auto-update for all users in managed settings:
+
+```json
+{
+  "extraKnownMarketplaces": {
+    "jfrog-claude-plugin": {
+      "source": { "source": "github", "repo": "jfrog/claude-plugin" },
+      "autoUpdate": true
+    }
+  }
+}
+```
+
+#### Or from the Anthropic marketplace
+
+Inside Claude Code:
 
 ```
 /plugin install jfrog@claude-plugins-official
@@ -68,6 +108,12 @@ If install fails with a wall of `Invalid schema: plugins.N...` errors, those ent
 ```bash
 claude plugin marketplace update claude-plugins-official
 claude plugin install jfrog@claude-plugins-official
+```
+
+**Already installed from the Anthropic marketplace?** To switch to the recommended marketplace, remove that copy first, then install from `jfrog-claude-plugin` as shown above:
+
+```bash
+claude plugin uninstall jfrog@claude-plugins-official
 ```
 
 Then run **`/jfrog-init`** to complete the shared readiness walk, **restart Claude Code**, and verify below.
@@ -131,7 +177,7 @@ If a check fails, see [Recovery](#recovery). Fix the step `/jfrog-init` reports,
 | `Plugin jfrog has an invalid MCP url` | Add `https://` to the start of `JFROG_URL`, then **restart Claude Code**. | Reinstall the plugin. |
 | MCP shows **Needs authentication** after a plugin update | Sign in to the JFrog MCP once more (`/mcp`). An update that changes the plugin's MCP entry makes Claude Code ask again. | Reinstall the plugin or re-run `/jfrog-init` to fix it. |
 | `/jfrog-init` stopped at CLI/auth | Follow the skill prompt, then **re-run `/jfrog-init`**. | Skip init and only export env vars. |
-| Install fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry. | Treat `plugins.0.source` as a diagnosis of this plugin. |
+| Install from `claude-plugins-official` fails with marketplace schema errors | Run `claude plugin marketplace update claude-plugins-official` and retry, or install from `jfrog-claude-plugin` instead (see [Installation](#installation)). | Treat `plugins.0.source` as a diagnosis of this plugin. |
 
 ---
 
@@ -171,7 +217,7 @@ event, allows it, and sends nothing to JFrog.
 **Turn it off.** Remove every entry under `servers` in `setup.json` (if one server is left,
 the plugin uses it): every skill is then allowed and nothing is sent. The MCP management
 skills use the same server and ask for one again. To stop the hook itself, disable the plugin
-(`claude plugin disable jfrog@claude-plugins-official`); this stops all of the plugin's hooks.
+(`claude plugin disable jfrog@jfrog-claude-plugin`, or `jfrog@claude-plugins-official` if you installed from Anthropic); this stops all of the plugin's hooks.
 
 **What it sends.** To your organization's own JFrog Platform, with the JFrog CLI server's
 access token. If your platform does not serve the AI Catalog API itself, the same requests go
@@ -206,7 +252,7 @@ the account or for a user, that turns only the scan off.
 **Turn it off.** On a workstation, remove every entry under `servers` in
 `~/.jfrog/setup.json` (`$JFROG_CLI_HOME_DIR/setup.json` when set); this also turns off Skill
 Governance. If one server is left, the plugin uses it. Or disable the plugin
-(`claude plugin disable jfrog@claude-plugins-official`), which stops all of its hooks.
+(`claude plugin disable jfrog@jfrog-claude-plugin`, or `jfrog@claude-plugins-official` if you installed from Anthropic), which stops all of its hooks.
 
 **When it runs.** At most once an hour per Claude Code session: the plugin offers a scan
 on every session start and every prompt, and Agent Guard skips it if the session was
@@ -399,7 +445,7 @@ When an MCP server requires a sensitive configuration, the agent cannot set the 
 
 `Invalid schema: plugins.0.source`, unrecognized `displayName`, and similar messages with numeric indices come from Claude Code rejecting the **entire** `claude-plugins-official` catalog because some other plugin's entry is invalid or your local copy is stale. They are not a diagnosis of this plugin.
 
-Run `claude plugin marketplace update claude-plugins-official` to re-fetch the catalog, then retry `/plugin install jfrog@claude-plugins-official`.
+Run `claude plugin marketplace update claude-plugins-official` to re-fetch the catalog, then retry `/plugin install jfrog@claude-plugins-official`. Or install from `jfrog-claude-plugin` instead (see [Installation](#installation)).
 
 For Agent Guard / MCP Registry issues, see the [JFrog MCP Registry troubleshooting guide](https://docs.jfrog.com/ai-ml/docs/mcp-registry-troubleshooting).
 
