@@ -1,0 +1,17 @@
+{
+  "$schema": "https://anthropic.com/claude-code/marketplace.schema.json",
+  "name": "jfrog-claude-plugin",
+  "description": "The JFrog Platform plugin for Claude Code, published by JFrog",
+  "owner": {
+    "name": "JFrog Ltd.",
+    "email": "devrel@jfrog.com"
+  },
+  "plugins": [
+    {
+      "name": "jfrog",
+      "source": "./",
+      "description": "Manage artifacts, check packages for security risks, and install dependencies through your own JFrog Artifactory",
+      "category": "security"
+    }
+  ]
+}
